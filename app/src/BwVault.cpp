@@ -275,4 +275,172 @@ std::vector<Field> Vault::fields(const Item &item) const
     return out;
 }
 
+void Draft::wipe()
+{
+    bw::wipe(&name);
+    bw::wipe(&username);
+    bw::wipe(&password);
+    bw::wipe(&totp);
+    bw::wipe(&uri);
+    bw::wipe(&notes);
+    id.clear();
+    revision.clear();
+}
+
+static const Json &firstUri(const Json &login)
+{
+    const Json &uris = login.get("Uris");
+    return uris.size() > 0 ? uris.at(0).get("Uri") : login.get("Uri");
+}
+
+// False if there is a value that cannot be opened: saving would replace it with nothing.
+static bool read(const Json &value, const SymKey &key, std::string *out)
+{
+    return value.isNull() || value.str().empty() || decrypt(value.str(), key, out);
+}
+
+bool Vault::draft(const Item &item, Draft *out) const
+{
+    out->wipe();
+    const Json &c = m_json.get("Ciphers").at(item.index);
+    const Json &login = c.get("Login");
+    SymKey key;
+    if ((item.type != ItemLogin && item.type != ItemNote) || c.get("Id").str() != item.id || !itemKey(c, &key)
+        || c.get("Name").str().empty() || (item.type == ItemLogin && !login.isObject()) // only the newer "data" format
+        || c.get("RevisionDate").str().empty() || !c.get("Edit").boolean(true) || !c.get("ViewPassword").boolean(true))
+        return false;
+    if (!read(c.get("Name"), key, &out->name) || !read(c.get("Notes"), key, &out->notes)
+        || (item.type == ItemLogin
+            && (!read(login.get("Username"), key, &out->username) || !read(login.get("Password"), key, &out->password)
+                || !read(login.get("Totp"), key, &out->totp) || !read(firstUri(login), key, &out->uri)))) {
+        out->wipe();
+        return false;
+    }
+    out->id = item.id;
+    out->revision = c.get("RevisionDate").str();
+    out->type = item.type;
+    out->favorite = item.favorite;
+    return true;
+}
+
+static const char *const EncryptFailed = "The item could not be encrypted, so nothing was sent.";
+
+// JSON text for a value: the old one if the text is the same, else newly encrypted.
+static bool sealed(const std::string &text, const std::string &before, const Json &old, const SymKey &key, std::string *json)
+{
+    if (text == before) {
+        *json = old.write();
+        return true;
+    }
+    *json = "null";
+    if (text.empty())
+        return true;
+    const std::string enc = encrypt(text, key);
+    *json = Json::quote(enc);
+    return !enc.empty();
+}
+
+static void set(Json::Changes *changes, const char *name, const std::string &json)
+{
+    changes->push_back(std::make_pair(std::string(name), json));
+}
+
+std::string Vault::request(const Draft &d, const std::string &now, std::string *json) const
+{
+    if (d.name.empty())
+        return "Enter a name.";
+    if (d.type != ItemLogin && d.type != ItemNote)
+        return "This kind of item cannot be edited here.";
+    const Json nothing;
+    const Json *c = &nothing;
+    Draft before;
+    SymKey key;
+    if (d.id.empty()) {
+        key.enc = m_userKey.enc;
+        key.mac = m_userKey.mac;
+    } else {
+        const Item *item = 0;
+        for (size_t i = 0; i < m_items.size(); ++i)
+            if (m_items[i].id == d.id)
+                item = &m_items[i];
+        if (!item || !draft(*item, &before) || before.type != d.type || before.revision != d.revision)
+            return "This item has changed on the server. Cancel, open it again and repeat your change.";
+        c = &m_json.get("Ciphers").at(item->index);
+        if (!itemKey(*c, &key))
+            return EncryptFailed;
+    }
+    if (!key.valid())
+        return EncryptFailed;
+
+    std::string name, notes;
+    if (!sealed(d.name, before.name, c->get("Name"), key, &name) || !sealed(d.notes, before.notes, c->get("Notes"), key, &notes))
+        return EncryptFailed;
+
+    // Named one by one: the server's answer has more members than its request, and sending its "data"
+    // back would override everything else.
+    Json::Changes out;
+    set(&out, "type", d.type == ItemLogin ? "1" : "2");
+    set(&out, "name", name);
+    set(&out, "notes", notes);
+    set(&out, "favorite", d.favorite ? "true" : "false");
+    set(&out, "reprompt", c->get("Reprompt").isNull() ? "0" : c->get("Reprompt").write());
+    set(&out, "organizationId", c->get("OrganizationId").write());
+    set(&out, "folderId", c->get("FolderId").write());
+    set(&out, "key", c->get("Key").write());
+    set(&out, "fields", c->get("Fields").write());
+    set(&out, "archivedDate", c->get("ArchivedDate").write());
+    if (!d.id.empty())
+        set(&out, "lastKnownRevisionDate", c->get("RevisionDate").write());
+    std::string history = c->get("PasswordHistory").write();
+
+    if (d.type == ItemNote) {
+        set(&out, "secureNote", c->get("SecureNote").isObject() ? c->get("SecureNote").write() : "{\"type\":0}");
+    } else {
+        const Json &login = c->get("Login");
+        std::string username, password, totp;
+        if (!sealed(d.username, before.username, login.get("Username"), key, &username)
+            || !sealed(d.password, before.password, login.get("Password"), key, &password)
+            || !sealed(d.totp, before.totp, login.get("Totp"), key, &totp))
+            return EncryptFailed;
+        Json::Changes l;
+        set(&l, "uri", ""); // repeats the first of "uris"; the server would add it once more
+        set(&l, "username", username);
+        set(&l, "password", password);
+        set(&l, "totp", totp);
+        if (d.password != before.password && !before.password.empty()) {
+            // Like Bitwarden's own apps: the last five passwords stay in the item's history.
+            const Json &old = c->get("PasswordHistory");
+            history = "[{\"password\":" + login.get("Password").write() + ",\"lastUsedDate\":" + Json::quote(now) + "}";
+            for (size_t i = 0; i < old.size() && i < 4; ++i)
+                history += "," + old.at(i).write();
+            history += "]";
+            set(&l, "passwordRevisionDate", Json::quote(now));
+        }
+        const Json &uris = login.get("Uris");
+        std::string list;
+        if (!d.uri.empty()) {
+            Json::Changes u;
+            if (d.uri != before.uri || uris.size() == 0) {
+                const std::string address = encrypt(d.uri, key), check = encrypt(checksum(d.uri), key);
+                if (address.empty() || check.empty())
+                    return EncryptFailed;
+                set(&u, "uri", Json::quote(address));
+                set(&u, "uriChecksum", Json::quote(check));
+                if (uris.size() == 0)
+                    set(&u, "match", "null");
+            }
+            list = uris.at(0).writeWith(u);
+        } else if (uris.size() > 0 && before.uri.empty()) {
+            list = uris.at(0).write(); // was empty before, not removed now
+        }
+        for (size_t i = 1; i < uris.size(); ++i)
+            list += (list.empty() ? "" : ",") + uris.at(i).write();
+        set(&l, "uris", "[" + list + "]");
+        set(&out, "login", login.writeWith(l));
+    }
+    set(&out, "passwordHistory", history);
+    *json = nothing.writeWith(out);
+    return "";
+}
+
 } // namespace bw

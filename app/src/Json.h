@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Small read-only JSON parser. Plain C++ (no Qt, no exceptions), so the same code runs in the host tests.
+// Small JSON parser that can write back what it read. Plain C++ (no Qt, no exceptions), so the same code runs in the host tests.
 #ifndef JSON_H
 #define JSON_H
 
 #include <string>
+#include <utility>
 #include <vector>
 
 class Json
@@ -34,6 +35,12 @@ public:
     std::string str() const { return m_type == String ? m_string : std::string(); }
     int integer(int fallback) const;
     bool boolean(bool fallback) const { return m_type == Bool ? m_bool : fallback; }
+
+    // As JSON text again, nothing left out.
+    std::string write() const;
+    // An object as JSON text with some members replaced or added: name -> JSON text. "" leaves the member out.
+    typedef std::vector<std::pair<std::string, std::string> > Changes;
+    std::string writeWith(const Changes &changes) const;
 
     // Text -> JSON string literal, with the quotes.
     static std::string quote(const std::string &s);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The few server calls a read-only client needs: sign in, renew the session, download the vault.
+// The few server calls this client needs: sign in, renew the session, download the vault, save an item.
 // Works with the bitwarden.com / bitwarden.eu clouds and with servers people host themselves.
 // Plain C++, blocking: call it from a worker thread.
 #ifndef BWAPI_H
@@ -68,6 +68,9 @@ Reply renew(const Server &server, const Device &device, std::string *refresh, st
 
 // The whole vault as the server sends it (still encrypted).
 Reply sync(const Server &server, const Device &device, const std::string &access);
+
+// Creates an item (id empty) or replaces one. json: from Vault::request().
+Reply saveItem(const Server &server, const Device &device, const std::string &access, const std::string &id, const std::string &json);
 
 // Reads the answer of a sign-in request; separate for the tests.
 LoginResult readLogin(int status, const std::string &body);

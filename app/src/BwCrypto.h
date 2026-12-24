@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Bitwarden's key derivation and decryption ("encryption V1": AES-256-CBC + HMAC-SHA256, RSA-OAEP).
-// Plain C++ on Mbed TLS and the Argon2 reference code. Decrypts only; nothing here can write a vault.
+// Plain C++ on Mbed TLS and the Argon2 reference code.
 // Checked in tests/ against the test vectors of Bitwarden's own SDK.
 #ifndef BWCRYPTO_H
 #define BWCRYPTO_H
@@ -45,6 +45,12 @@ bool unwrapUserKey(const std::string &masterKey, const std::string &wrapped, Sym
 
 // "2.iv|data|mac" with a checked MAC. Types without a MAC are refused.
 bool decrypt(const std::string &encString, const SymKey &key, std::string *plain);
+// The other way round, with a new random IV. "" on failure.
+std::string encrypt(const std::string &plain, const SymKey &key);
+// SHA-256 as base64: what Bitwarden stores next to a web address to notice tampering.
+std::string checksum(const std::string &text);
+// Random password with at least one of each kind; no characters that look alike. "" on failure.
+std::string generatePassword(size_t length, bool symbols);
 // A 64-byte key wrapped with another key (per-item keys).
 bool unwrapKey(const std::string &encString, const SymKey &key, SymKey *out);
 // An organization's key, wrapped with the account's RSA key (types 3-6). privateKey: PKCS#8 DER.

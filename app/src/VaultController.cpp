@@ -112,7 +112,7 @@ VaultController::Job::~Job()
 VaultController::VaultController(QObject *parent)
     : QObject(parent), m_state("setup"), m_step("password"), m_statusIsError(false), m_codeByEmail(false),
       m_canEmailCode(false), m_sessionEnded(false), m_pendingSince(0), m_vault(new bw::Vault), m_job(0), m_session(0),
-      m_kind(0), m_itemNeedsPassword(false), m_codeStep(0), m_lockMinutes(5), m_pinSet(false), m_backgroundSince(0)
+      m_kind(0), m_canEdit(false), m_editing(false), m_itemNeedsPassword(false), m_codeStep(0), m_lockMinutes(5), m_pinSet(false), m_backgroundSince(0)
 {
     log(QString("%1 %2 started").arg(QCoreApplication::applicationName(), QCoreApplication::applicationVersion()));
     QSettings settings;
@@ -297,6 +297,24 @@ void VaultController::finishLogin(Job *job)
     download(job, job->login.accessToken);
 }
 
+bool VaultController::renewSession(Job *job, std::string *access)
+{
+    if (!readSealed(job->folder + SessionFile, job->userKey, &job->refresh) || job->refresh.empty()) {
+        job->rejected = true;
+        job->error = "Sign in again to sync.";
+        return false;
+    }
+    std::string old = job->refresh;
+    const bw::Reply r = bw::renew(job->pending.account.server, job->device, &job->refresh, access);
+    job->rejected = r.rejected;
+    job->error = r.error;
+    // Keep a replaced token even if the next step fails: the old one may no longer work.
+    if (r.error.empty() && job->refresh != old)
+        writeSealed(job->folder + SessionFile, job->userKey, job->refresh);
+    bw::wipe(&old);
+    return r.error.empty();
+}
+
 void VaultController::run(Job *job)
 {
     QElapsedTimer clock;
@@ -354,23 +372,22 @@ void VaultController::run(Job *job)
         break;
     case JobSync: {
         std::string access;
-        if (!readSealed(job->folder + SessionFile, job->userKey, &job->refresh) || job->refresh.empty()) {
-            job->rejected = true;
-            job->error = "Sign in again to sync.";
-            break;
-        }
-        std::string old = job->refresh;
-        const bw::Reply r = bw::renew(a.server, job->device, &job->refresh, &access);
-        job->rejected = r.rejected;
-        job->error = r.error;
-        if (r.error.empty()) {
-            // Keep a replaced token even if the download below fails: the old one may no longer work.
-            if (job->refresh != old)
-                writeSealed(job->folder + SessionFile, job->userKey, job->refresh);
+        if (renewSession(job, &access))
             download(job, access);
+        bw::wipe(&access);
+        break;
+    }
+    case JobSave: {
+        std::string access;
+        if (renewSession(job, &access)) {
+            const bw::Reply r = bw::saveItem(a.server, job->device, access, job->saveId, job->saveJson);
+            job->saved = r.error.empty();
+            job->rejected = r.rejected;
+            job->error = r.error;
+            if (job->saved)
+                download(job, access);
         }
         bw::wipe(&access);
-        bw::wipe(&old);
         break;
     }
     case JobConfirm:
@@ -559,6 +576,7 @@ void VaultController::takeVault(Job *job)
     m_userKey.enc = job->userKey.enc;
     m_userKey.mac = job->userKey.mac;
     rebuildItems();
+    reloadItem();
 }
 
 void VaultController::onJobDone()
@@ -675,6 +693,20 @@ void VaultController::onJobDone()
             log("sync failed: " + error);
             setStatus(error, true);
         }
+    } else if (job->kind == JobSave) {
+        if (job->saved) {
+            const bool synced = job->vault != 0;
+            if (synced)
+                takeVault(job);
+            endEdit();
+            log(QString("item saved, %1").arg(synced ? QString("synced, %1 ms").arg(job->milliseconds) : "sync failed: " + error));
+            setStatus(synced ? tr("Saved") : tr("Saved on the server, but the new version could not be downloaded. Sync to see it."), !synced);
+        } else {
+            log("saving failed: " + error);
+            setStatus(error, true);
+        }
+        if (job->rejected)
+            setSessionEnded(true);
     } else if (job->kind == JobConfirm) {
         if (job->error.empty()) {
             m_itemNeedsPassword = false;
@@ -690,6 +722,7 @@ void VaultController::lock()
     if (m_state != "unlocked")
         return;
     ++m_session;
+    endEdit();
     closeItem();
     m_vault->clear();
     m_userKey.wipe();
@@ -703,6 +736,7 @@ void VaultController::lock()
 void VaultController::signOut()
 {
     ++m_session;
+    endEdit();
     closeItem();
     m_vault->clear();
     m_userKey.wipe();
@@ -813,7 +847,10 @@ bool VaultController::openItem(const QString &id)
         if (all[i].id != wanted)
             continue;
         wipeFields();
+        m_itemId = wanted;
         m_itemTitle = toQ(all[i].name);
+        bw::Draft probe;
+        m_canEdit = m_vault->draft(all[i], &probe);
         m_itemNeedsPassword = all[i].reprompt;
         m_fields = m_vault->fields(all[i]);
         m_shown.assign(m_fields.size(), false);
@@ -826,9 +863,18 @@ bool VaultController::openItem(const QString &id)
 void VaultController::closeItem()
 {
     wipeFields();
+    m_itemId.clear();
+    m_canEdit = false;
     m_itemTitle.clear();
     m_itemNeedsPassword = false;
     emit fieldsChanged();
+}
+
+// Spaces around what was typed are a slip; in a value that was there before they stay.
+static std::string typed(const QString &text, const std::string &before)
+{
+    const std::string s = toStd(text);
+    return s == before ? s : toStd(text.trimmed());
 }
 
 static bool totpAccount(const std::string &key, TotpAccount *a)
@@ -836,6 +882,128 @@ static bool totpAccount(const std::string &key, TotpAccount *a)
     if (key.compare(0, 10, "otpauth://") == 0)
         return parseOtpauth(key, a).empty();
     return base32Decode(key, &a->secret);
+}
+
+// After a new download: show the open item as it is now.
+void VaultController::reloadItem()
+{
+    if (m_itemId.empty())
+        return;
+    const bool confirmed = !m_itemNeedsPassword;
+    const std::vector<bool> shown = m_shown;
+    if (!openItem(toQ(m_itemId))) {
+        closeItem(); // deleted elsewhere
+        return;
+    }
+    if (confirmed)
+        m_itemNeedsPassword = false;
+    if (shown.size() == m_shown.size())
+        m_shown = shown;
+    rebuildFields();
+}
+
+// --- editing -------------------------------------------------------------------------------------
+
+QVariantMap VaultController::draft() const
+{
+    QVariantMap m;
+    m["isNew"] = m_draft.id.empty();
+    m["login"] = m_draft.type == bw::ItemLogin;
+    m["favorite"] = m_draft.favorite;
+    m["name"] = toQ(m_draft.name);
+    m["username"] = toQ(m_draft.username);
+    m["password"] = toQ(m_draft.password);
+    m["totp"] = toQ(m_draft.totp);
+    m["uri"] = toQ(m_draft.uri);
+    m["notes"] = toQ(m_draft.notes);
+    return m;
+}
+
+void VaultController::startNew(bool login)
+{
+    if (busy() || m_editing || m_state != "unlocked")
+        return;
+    m_draft.wipe();
+    m_draft.type = login ? bw::ItemLogin : bw::ItemNote;
+    m_draft.favorite = false;
+    m_editing = true;
+    setStatus(QString(), false);
+    emit editingChanged();
+}
+
+void VaultController::startEdit()
+{
+    if (busy() || m_editing || m_state != "unlocked" || !canEdit())
+        return;
+    const std::vector<bw::Item> &all = m_vault->items();
+    for (size_t i = 0; i < all.size(); ++i)
+        if (all[i].id == m_itemId && m_vault->draft(all[i], &m_draft)) {
+            m_editing = true;
+            setStatus(QString(), false);
+            emit editingChanged();
+            return;
+        }
+}
+
+void VaultController::cancelEdit()
+{
+    if (busy())
+        return;
+    endEdit();
+    setStatus(QString(), false);
+}
+
+void VaultController::endEdit()
+{
+    m_draft.wipe();
+    if (m_editing) {
+        m_editing = false;
+        emit editingChanged();
+    }
+}
+
+void VaultController::saveEdit(const QString &name, const QString &username, const QString &password, const QString &totp,
+                               const QString &uri, const QString &notes, bool favorite)
+{
+    if (busy() || !m_editing || m_state != "unlocked")
+        return;
+    bw::Draft d;
+    d.id = m_draft.id;
+    d.revision = m_draft.revision;
+    d.type = m_draft.type;
+    d.favorite = favorite;
+    d.name = typed(name, m_draft.name);
+    d.notes = toStd(notes);
+    if (d.type == bw::ItemLogin) {
+        d.username = toStd(username);
+        d.password = toStd(password);
+        d.totp = typed(totp, m_draft.totp);
+        d.uri = typed(uri, m_draft.uri);
+        TotpAccount a;
+        if (!d.totp.empty() && d.totp != m_draft.totp && !totpAccount(d.totp, &a))
+            return setStatus(tr("The key for one-time codes is not valid."), true);
+    }
+    Job *job = newJob(JobSave);
+    const std::string now = toStd(QDateTime::currentDateTime().toUTC().toString("yyyy-MM-ddThh:mm:ss.zzz") + "Z");
+    const std::string problem = m_vault->request(d, now, &job->saveJson);
+    if (!problem.empty()) {
+        delete job;
+        return setStatus(toQ(problem), true);
+    }
+    job->saveId = d.id;
+    job->pending.account = m_account;
+    job->userKey.enc = m_userKey.enc;
+    job->userKey.mac = m_userKey.mac;
+    setStatus(tr("Saving…"), false);
+    start(job);
+}
+
+QString VaultController::newPassword(int length, bool symbols)
+{
+    std::string p = bw::generatePassword(size_t(qBound(8, length, 64)), symbols);
+    const QString out = toQ(p);
+    bw::wipe(&p);
+    return out;
 }
 
 QString VaultController::fieldText(const bw::Field &f) const

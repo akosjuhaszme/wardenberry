@@ -16,7 +16,7 @@ const enc = (key, plain) => {
 const user = c.randomBytes(64), org = c.randomBytes(64), own = c.randomBytes(64);
 const rsa = c.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const u = s => enc(user, s), o = s => enc(org, s), w = s => enc(own, s);
-const base = { deletedDate: null, favorite: false, reprompt: 0, organizationId: null, folderId: null, key: null,
+const base = { deletedDate: null, revisionDate: '2026-12-01T10:20:30.1234567Z', edit: true, archivedDate: null, passwordHistory: null, favorite: false, reprompt: 0, organizationId: null, folderId: null, key: null,
   viewPassword: true, notes: null, fields: null, login: null, card: null, identity: null, secureNote: null, sshKey: null, data: null };
 const sync = {
   object: 'sync',
@@ -25,6 +25,14 @@ const sync = {
       { key: rsa.publicKey, padding: c.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha1' }, org).toString('base64') }] },
   folders: [{ id: 'f-1', name: u('Bank') }],
   ciphers: [
+    { ...base, id: '11', type: 1, name: w('Editable'), key: enc(user, own), folderId: 'f-1', favorite: true, reprompt: 1,
+      notes: w('old notes'), attachments: [{ id: 'a', fileName: w('file') }], data: '{"Name":"old"}', collectionIds: [],
+      fields: [{ type: 1, name: w('Hidden'), value: w('keep me'), linkedId: null }, { type: 3, name: w('L'), value: null, linkedId: 100 }],
+      passwordHistory: [1, 2, 3, 4, 5].map(n => ({ password: w('older ' + n), lastUsedDate: `2026-0${n}-01T00:00:00Z` })),
+      login: { uri: w('https://a.example'), username: w('user'), password: w('old password'), passwordRevisionDate: '2026-05-01T00:00:00Z',
+        totp: w('GEZDGNBVGY3TQOJQ'), autofillOnPageLoad: true,
+        uris: [{ uri: w('https://a.example'), uriChecksum: w('x'), match: 3 }, { uri: w('https://b.example'), uriChecksum: w('y'), match: null }],
+        fido2Credentials: [{ credentialId: w('passkey'), counter: w('0'), creationDate: '2026-02-02T00:00:00Z' }] } },
     { ...base, id: '1', type: 1, name: u('\u00c1ruh\u00e1z'), favorite: true, folderId: 'f-1', notes: u('line 1\nline "2"'),
       fields: [{ type: 0, name: u('Plain'), value: u('v1') }, { type: 1, name: u('Hidden'), value: u('v2') },
         { type: 2, name: u('Flag'), value: u('true') }, { type: 3, name: u('Linked'), value: null, linkedId: 100 }],

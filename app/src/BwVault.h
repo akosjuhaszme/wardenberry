@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // An unlocked vault: the downloaded (encrypted) data plus the account's key. Names and user names are
-// decrypted for the list; everything else only when an item is opened. Plain C++, read-only.
+// decrypted for the list; everything else only when an item is opened. Plain C++.
+// Changes are never made here: request() builds what the server is asked to save, and the next
+// download brings the result.
 #ifndef BWVAULT_H
 #define BWVAULT_H
 
@@ -38,6 +40,18 @@ struct Field {
     Field() : secret(false), totp(false), link(false), withheld(false) {}
 };
 
+// What the edit page works on: a login or a note, new or existing.
+struct Draft {
+    std::string id;       // empty for a new item
+    std::string revision; // the version it was made from
+    int type;
+    bool favorite;
+    std::string name, username, password, totp, uri, notes; // uri: the first web address
+    Draft() : type(ItemLogin), favorite(false) {}
+    ~Draft() { wipe(); }
+    void wipe();
+};
+
 class Vault
 {
 public:
@@ -54,6 +68,12 @@ public:
 
     // All fields of an item, decrypted now.
     std::vector<Field> fields(const Item &item) const;
+
+    // Logins and notes in the classic format, if the user may see and change them.
+    bool draft(const Item &item, Draft *out) const;
+    // The JSON for the server. Everything the draft does not touch goes back exactly as it came.
+    // now: ISO 8601 time. Returns "" or a text to show.
+    std::string request(const Draft &draft, const std::string &now, std::string *json) const;
 
 private:
     Vault(const Vault &);

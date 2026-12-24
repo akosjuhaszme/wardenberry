@@ -245,6 +245,42 @@ bool Json::parse(const std::string &text)
     return ok;
 }
 
+std::string Json::write() const
+{
+    switch (m_type) {
+    case Null: return "null";
+    case Bool: return m_bool ? "true" : "false";
+    case String: return quote(m_string);
+    case Object: return writeWith(Changes());
+    case Number: {
+        char buf[40];
+        snprintf(buf, sizeof buf, "%.17g", m_number);
+        return buf;
+    }
+    case Array: break;
+    }
+    std::string out = "[";
+    for (size_t i = 0; i < m_items.size(); ++i)
+        out += (i ? "," : "") + m_items[i]->write();
+    return out + "]";
+}
+
+std::string Json::writeWith(const Changes &changes) const
+{
+    std::string out;
+    for (size_t i = 0; m_type == Object && i < m_keys.size(); ++i) {
+        bool changed = false;
+        for (size_t k = 0; k < changes.size(); ++k)
+            changed = changed || sameKey(m_keys[i], changes[k].first.c_str());
+        if (!changed)
+            out += "," + quote(m_keys[i]) + ":" + m_items[i]->write();
+    }
+    for (size_t k = 0; k < changes.size(); ++k)
+        if (!changes[k].second.empty())
+            out += "," + quote(changes[k].first) + ":" + changes[k].second;
+    return "{" + (out.empty() ? out : out.substr(1)) + "}";
+}
+
 std::string Json::quote(const std::string &s)
 {
     std::string out = "\"";

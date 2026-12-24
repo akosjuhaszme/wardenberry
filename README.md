@@ -1,19 +1,25 @@
 # WardenBerry
 
-An unofficial, read-only client for Bitwarden® vaults on the BlackBerry Passport and other BlackBerry 10 phones. A native Cascades app.
+An unofficial client for Bitwarden® vaults on the BlackBerry Passport and other BlackBerry 10 phones. A native Cascades app.
 
 WardenBerry is not made, endorsed or supported by Bitwarden, Inc. Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries.
 
-Status: **0.2.0 alpha**
+Status: **0.3.0 alpha**
 
 - Sign in to bitwarden.com, bitwarden.eu or your own server (`https://` with a valid certificate). Two-step login with an authenticator app or an e-mail code, and the code for new devices.
 - Search by name, user name, web address or folder; filter favorites and logins.
 - Open an item to see its fields. Tap a line to copy it; the clipboard is cleared again after a minute. Passwords stay hidden until you press *Show*.
 - One-time codes (TOTP) for logins that have a key saved.
 - Logins, cards, identities, notes and SSH keys, including the ones an organization shares with you.
+- Add logins and notes, and edit existing ones: name, user name, password (with a generator), first web address, one-time code key, notes and favorite. Saving needs a connection.
 - Works offline: the last download opens with your master password, or with a PIN if you set one in Settings.
 
-**It cannot change your vault.** The app has no code to add, edit or delete anything on the server.
+**What it can change.** Only logins and notes, one at a time, when you press *Save*. The app has no code to delete anything.
+
+- What you did not touch goes back to the server exactly as it came, still encrypted: custom fields, passkeys, further web addresses, folder, organization.
+- A replaced password moves to the item's password history (the last five), as in Bitwarden's own apps.
+- If the item was changed on another device since the last sync, the save is refused instead of overwriting it.
+- Cards, identities and SSH keys can only be viewed, and so can items that an organization lets you see but not change.
 
 Not supported: security keys, Duo, single sign-on, passkeys, attachments, Send, Steam codes, and accounts on Bitwarden's newer "V2" encryption (the server refuses the sign-in with a message). Items in a format the app does not know are counted under the search box, not silently dropped.
 

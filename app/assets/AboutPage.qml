@@ -34,13 +34,13 @@ Page {
                 horizontalAlignment: HorizontalAlignment.Center
             }
             Label {
-                text: qsTr("An unofficial, read-only client for Bitwarden® vaults on BlackBerry 10. Not made, endorsed or supported by Bitwarden, Inc.; Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries. Free software under the MIT licence. Uses Mbed TLS (Apache-2.0) and the Argon2 reference code (CC0 / Apache-2.0).")
+                text: qsTr("An unofficial client for Bitwarden® vaults on BlackBerry 10. Not made, endorsed or supported by Bitwarden, Inc.; Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries. Free software under the MIT licence. Uses Mbed TLS (Apache-2.0) and the Argon2 reference code (CC0 / Apache-2.0).")
                 multiline: true
                 horizontalAlignment: HorizontalAlignment.Center
                 textStyle.textAlign: TextAlign.Center
             }
             Label {
-                text: qsTr("This app cannot change your vault. Without your master password (or your PIN, if you set one) nobody can open the copy on this phone, not even you.")
+                text: qsTr("This app can add and change logins and notes, but it cannot delete anything. Without your master password (or your PIN, if you set one) nobody can open the copy on this phone, not even you.")
                 multiline: true
                 horizontalAlignment: HorizontalAlignment.Center
                 textStyle.textAlign: TextAlign.Center
