@@ -334,12 +334,18 @@ void VaultController::run(Job *job)
             job->error = "Sign in again to sync.";
             break;
         }
+        std::string old = job->refresh;
         const bw::Reply r = bw::renew(a.server, job->device, &job->refresh, &access);
         job->rejected = r.rejected;
         job->error = r.error;
-        if (r.error.empty())
+        if (r.error.empty()) {
+            // Keep a replaced token even if the download below fails: the old one may no longer work.
+            if (job->refresh != old)
+                writeSealed(job->folder + SessionFile, job->userKey, job->refresh);
             download(job, access);
+        }
         bw::wipe(&access);
+        bw::wipe(&old);
         break;
     }
     case JobConfirm:
