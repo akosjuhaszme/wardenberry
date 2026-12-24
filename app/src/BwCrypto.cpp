@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "BwCrypto.h"
+#include "PinVault.h"
 
+#include <algorithm>
 #include <string.h>
 #include <vector>
 
@@ -180,6 +182,80 @@ bool decrypt(const std::string &encString, const SymKey &key, std::string *plain
         || mbedtls_ct_memcmp(mac, p[2].data(), 32) != 0)
         return false;
     return aesCbc(key.enc, p[0], p[1], plain);
+}
+
+std::string encrypt(const std::string &plain, const SymKey &key)
+{
+    unsigned char iv[16], ivCopy[16], mac[32];
+    if (!key.valid() || !pinvault::randomBytes(iv, sizeof iv))
+        return std::string();
+    memcpy(ivCopy, iv, sizeof iv);
+    const size_t pad = 16 - plain.size() % 16;
+    std::string in = plain + std::string(pad, char(pad));
+    std::vector<unsigned char> data(in.size());
+    mbedtls_aes_context aes;
+    mbedtls_aes_init(&aes);
+    bool ok = mbedtls_aes_setkey_enc(&aes, bytes(key.enc), 256) == 0
+        && mbedtls_aes_crypt_cbc(&aes, MBEDTLS_AES_ENCRYPT, in.size(), ivCopy, bytes(in), &data[0]) == 0;
+    mbedtls_aes_free(&aes);
+    wipe(&in);
+    const std::string ivText((const char *)iv, sizeof iv), dataText((const char *)&data[0], data.size());
+    const std::string signedPart = ivText + dataText;
+    ok = ok && mbedtls_md_hmac(sha256(), bytes(key.mac), key.mac.size(), bytes(signedPart), signedPart.size(), mac) == 0;
+    if (!ok)
+        return std::string();
+    const std::string out = "2." + base64(ivText) + "|" + base64(dataText) + "|" + base64(std::string((const char *)mac, sizeof mac));
+    // Read it back: a value that cannot be opened again must never reach the server.
+    std::string check;
+    ok = decrypt(out, key, &check) && check == plain;
+    wipe(&check);
+    return ok ? out : std::string();
+}
+
+std::string checksum(const std::string &text)
+{
+    unsigned char hash[32];
+    if (mbedtls_sha256(bytes(text), text.size(), hash, 0) != 0)
+        return std::string();
+    return base64(std::string((const char *)hash, sizeof hash));
+}
+
+static bool randomBelow(size_t n, size_t *out)
+{
+    unsigned char b;
+    do {
+        if (!pinvault::randomBytes(&b, 1))
+            return false;
+    } while (b >= 256 - 256 % n); // no bias
+    *out = b % n;
+    return true;
+}
+
+std::string generatePassword(size_t length, bool symbols)
+{
+    static const char *const kinds[] = { "abcdefghijkmnopqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789", "!@#$%^&*" };
+    const size_t kindCount = symbols ? 4 : 3;
+    if (length < kindCount)
+        return std::string();
+    std::string all, out;
+    size_t n = 0;
+    for (size_t i = 0; i < kindCount; ++i) {
+        all += kinds[i];
+        if (!randomBelow(strlen(kinds[i]), &n))
+            return std::string();
+        out += kinds[i][n];
+    }
+    while (out.size() < length) {
+        if (!randomBelow(all.size(), &n))
+            return std::string();
+        out += all[n];
+    }
+    for (size_t i = out.size() - 1; i > 0; --i) {
+        if (!randomBelow(i + 1, &n))
+            return std::string();
+        std::swap(out[i], out[n]);
+    }
+    return out;
 }
 
 static bool toKey(std::string *raw, SymKey *out)

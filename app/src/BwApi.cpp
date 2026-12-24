@@ -290,4 +290,27 @@ Reply sync(const Server &server, const Device &device, const std::string &access
     return out;
 }
 
+Reply saveItem(const Server &server, const Device &device, const std::string &access, const std::string &id, const std::string &json)
+{
+    Reply out;
+    for (size_t i = 0; i < id.size(); ++i)
+        if (!((id[i] >= '0' && id[i] <= '9') || (id[i] >= 'a' && id[i] <= 'z') || (id[i] >= 'A' && id[i] <= 'Z') || id[i] == '-')) {
+            out.error = "This item has an unknown kind of id.";
+            return out;
+        }
+    const TlsHttpResult r = request(device, id.empty() ? "POST" : "PUT", server.api + "/ciphers" + (id.empty() ? "" : "/" + id),
+                                    "application/json; charset=utf-8", json, access);
+    out.status = r.status;
+    if (r.error.empty() && r.status == 200)
+        return out;
+    out.rejected = r.error.empty() && r.status == 401;
+    if (out.rejected)
+        out.error = SessionEnded;
+    else if (!r.error.empty())
+        out.error = "The connection broke, so it is not certain that this was saved. Cancel, sync and check before you try again. (" + r.error + ")";
+    else
+        out.error = "Not saved. " + failure(r);
+    return out;
+}
+
 } // namespace bw

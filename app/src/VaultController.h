@@ -44,6 +44,11 @@ class VaultController : public QObject
     Q_PROPERTY(QString itemTitle READ itemTitle NOTIFY fieldsChanged)
     Q_PROPERTY(QVariantList fields READ fields NOTIFY fieldsChanged)
     Q_PROPERTY(bool itemNeedsPassword READ itemNeedsPassword NOTIFY fieldsChanged)
+    // The open item can be edited here: a login or a note that the user may change.
+    Q_PROPERTY(bool canEdit READ canEdit NOTIFY fieldsChanged)
+    // The edit page: { isNew, login, favorite, name, username, password, totp, uri, notes }
+    Q_PROPERTY(bool editing READ editing NOTIFY editingChanged)
+    Q_PROPERTY(QVariantMap draft READ draft NOTIFY editingChanged)
     Q_PROPERTY(int lockMinutes READ lockMinutes WRITE setLockMinutes NOTIFY lockMinutesChanged)
     Q_PROPERTY(bool pinSet READ pinSet NOTIFY pinChanged)
     Q_PROPERTY(QString pinStatus READ pinStatus NOTIFY pinChanged)
@@ -69,6 +74,9 @@ public:
     QString itemTitle() const { return m_itemTitle; }
     QVariantList fields() const { return m_fieldItems; }
     bool itemNeedsPassword() const { return m_itemNeedsPassword; }
+    bool canEdit() const { return m_canEdit && !m_itemNeedsPassword; }
+    bool editing() const { return m_editing; }
+    QVariantMap draft() const;
     int lockMinutes() const { return m_lockMinutes; }
     void setLockMinutes(int minutes);
     bool pinSet() const { return m_pinSet; }
@@ -100,6 +108,13 @@ public:
     // Cleared from the clipboard after a minute if it is still there.
     Q_INVOKABLE bool copyField(int index);
     Q_INVOKABLE void openLink(int index);
+    Q_INVOKABLE void startNew(bool login);
+    Q_INVOKABLE void startEdit(); // the open item
+    Q_INVOKABLE void cancelEdit();
+    // Sends it to the server, then downloads the vault again. Ends the editing if it was saved.
+    Q_INVOKABLE void saveEdit(const QString &name, const QString &username, const QString &password, const QString &totp,
+                              const QString &uri, const QString &notes, bool favorite);
+    Q_INVOKABLE QString newPassword(int length, bool symbols);
     Q_INVOKABLE bool copyLog();
 
 Q_SIGNALS:
@@ -110,6 +125,7 @@ Q_SIGNALS:
     void statusChanged();
     void itemsChanged();
     void fieldsChanged();
+    void editingChanged();
     void lockMinutesChanged();
     void pinChanged();
     void inBackgroundChanged();
@@ -136,7 +152,7 @@ private:
         std::string master, hash;
         void wipe() { bw::wipe(&master); bw::wipe(&hash); }
     };
-    enum JobKind { JobSignIn, JobCode, JobEmailCode, JobUnlock, JobPinUnlock, JobSetPin, JobSync, JobConfirm };
+    enum JobKind { JobSignIn, JobCode, JobEmailCode, JobUnlock, JobPinUnlock, JobSetPin, JobSync, JobSave, JobConfirm };
     struct Job {
         JobKind kind;
         int session; // compared with m_session: results from before a lock are thrown away
@@ -150,18 +166,21 @@ private:
         bw::LoginResult login;
         bool emailSent, rejected, wrongPassword, pinUnusable, saveFailed;
         std::string pinFile;
+        std::string saveId, saveJson;
+        bool saved;
         bw::SymKey userKey;
         bw::Vault *vault;
         std::string refresh;
         int milliseconds;
         Job() : kind(JobSync), session(0), provider(-1), deviceCode(false), emailSent(false), rejected(false),
-                wrongPassword(false), pinUnusable(false), saveFailed(false), vault(0), milliseconds(0) {}
+                wrongPassword(false), pinUnusable(false), saveFailed(false), saved(false), vault(0), milliseconds(0) {}
         ~Job();
     };
     static void run(Job *job);
     static void finishLogin(Job *job);
     static bool deriveKeys(Job *job);
     static void openSaved(Job *job);
+    static bool renewSession(Job *job, std::string *access);
     static void download(Job *job, const std::string &access);
 
     Job *newJob(JobKind kind);
@@ -176,6 +195,8 @@ private:
     void setPinState(bool set, const QString &status);
     void forgetPin(const QString &status);
     void takeVault(Job *job);
+    void reloadItem();
+    void endEdit();
     void rebuildItems();
     void rebuildFields();
     QString fieldText(const bw::Field &field) const;
@@ -198,8 +219,11 @@ private:
     QVariantList m_items;
     QString m_summary;
 
-    bw::Item m_item;
+    std::string m_itemId;
     QString m_itemTitle;
+    bool m_canEdit;
+    bool m_editing;
+    bw::Draft m_draft;
     bool m_itemNeedsPassword;
     std::vector<bw::Field> m_fields;
     std::vector<bool> m_shown;

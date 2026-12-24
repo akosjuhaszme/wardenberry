@@ -29,6 +29,13 @@ NavigationPane {
                 onCancelled: lockSheet.close()
             }
         },
+        Sheet {
+            id: editSheet
+            peekEnabled: false
+            content: EditPage {
+                id: editPage
+            }
+        },
         QTimer {
             id: searchTimer
             singleShot: true
@@ -76,6 +83,19 @@ NavigationPane {
                 ActionBar.placement: ActionBarPlacement.OnBar
                 enabled: !_vault.busy && !_vault.sessionEnded
                 onTriggered: _vault.sync()
+            },
+            ActionItem {
+                title: qsTr("New login")
+                imageSource: "asset:///images/ic_add.png"
+                ActionBar.placement: ActionBarPlacement.OnBar
+                enabled: !_vault.busy && !_vault.sessionEnded
+                onTriggered: _vault.startNew(true)
+            },
+            ActionItem {
+                title: qsTr("New note")
+                imageSource: "asset:///images/ic_add.png"
+                enabled: !_vault.busy && !_vault.sessionEnded
+                onTriggered: _vault.startNew(false)
             }
         ]
         Container {
@@ -163,6 +183,15 @@ NavigationPane {
             }
         }
     }
+    function updateEditor() {
+        if (_vault.editing) {
+            editPage.load();
+            editSheet.open();
+        } else {
+            editSheet.close();
+            editPage.forget();
+        }
+    }
     function updateLock() {
         if (_vault.state == "unlocked") {
             if (lockSheet.opened)
@@ -178,6 +207,7 @@ NavigationPane {
     }
     onCreationCompleted: {
         _vault.itemsChanged.connect(body.fill);
+        _vault.editingChanged.connect(nav.updateEditor);
         _vault.stateChanged.connect(nav.updateLock);
         body.fill();
         nav.updateLock();

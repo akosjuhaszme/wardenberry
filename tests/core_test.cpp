@@ -113,7 +113,7 @@ static void testVault(const char *path)
 
     Vault v;
     CHECK(v.open(body, user) == "");
-    CHECK(v.items().size() == 7);
+    CHECK(v.items().size() == 8);
     CHECK(v.skipped() == 2); // the newer format and the organization without a key
     CHECK(!item(v, "6"));
     CHECK(v.items()[v.items().size() - 1].id == "1"); // sorted by name; accents after z
@@ -136,7 +136,7 @@ static void testVault(const char *path)
     CHECK(item(v, "10") && item(v, "10")->subtitle == "\xC3\x81kos Teszt");
 
     // One changed character must fail the MAC check, not give a wrong text.
-    const std::string name = j.get("sync").get("ciphers").at(0).get("name").str();
+    const std::string name = j.get("sync").get("ciphers").at(1).get("name").str();
     std::string plain, broken = name;
     const size_t at = name.find('|') + 3;
     broken[at] = broken[at] == 'A' ? 'B' : 'A';
@@ -175,6 +175,106 @@ static void testApi()
     CHECK(r.state == LoginFailed && r.error == "The server answered with error 502.");
 }
 
+static std::string open1(const Json &value, const SymKey &key)
+{
+    std::string out;
+    return decrypt(value.str(), key, &out) ? out : "(unreadable)";
+}
+
+static void testEdit(const char *path)
+{
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    Json all, sent;
+    CHECK(all.parse(ss.str()));
+    Kdf k;
+    k.iterations = all.get("iterations").integer(0);
+    std::string master;
+    SymKey user, own;
+    CHECK(masterKey(all.get("password").str(), all.get("email").str(), k, &master));
+    CHECK(unwrapUserKey(master, all.get("wrappedUserKey").str(), &user));
+    Vault v;
+    CHECK(v.open(all.get("sync").write(), user) == "");
+    const std::string now = "2026-12-24T20:00:00.000Z";
+    std::string json;
+
+    // Reading and writing JSON loses nothing.
+    Json again;
+    CHECK(again.parse(all.write()) && again.write() == all.write());
+
+    // Saving without a change sends every encrypted value back as it came.
+    const Json &old = all.get("sync").get("ciphers").at(0);
+    CHECK(unwrapKey(old.get("key").str(), user, &own));
+    Draft d;
+    CHECK(v.draft(*item(v, "11"), &d));
+    CHECK(d.name == "Editable" && d.username == "user" && d.password == "old password" && d.uri == "https://a.example" && d.favorite);
+    CHECK(v.request(d, now, &json) == "" && sent.parse(json));
+    const char *same[] = { "name", "notes", "key", "folderId", "organizationId", "favorite", "reprompt", "fields", "passwordHistory",
+                           "archivedDate", "type" };
+    for (size_t i = 0; i < sizeof same / sizeof same[0]; ++i)
+        CHECK(sent.get(same[i]).write() == old.get(same[i]).write());
+    CHECK(sent.get("lastKnownRevisionDate").str() == old.get("revisionDate").str());
+    CHECK(sent.get("data").isNull() && sent.get("login").get("uri").isNull());
+    const char *login[] = { "username", "password", "totp", "passwordRevisionDate", "autofillOnPageLoad", "uris", "fido2Credentials" };
+    for (size_t i = 0; i < sizeof login / sizeof login[0]; ++i)
+        CHECK(sent.get("login").get(login[i]).write() == old.get("login").get(login[i]).write());
+
+    // Changed values are encrypted with the item's own key; the rest stays.
+    d.password = "new \xC5\x91 password";
+    d.uri = "https://c.example/\"x\"";
+    d.totp = "";
+    d.favorite = false;
+    CHECK(v.request(d, now, &json) == "" && sent.parse(json));
+    CHECK(json.find("new ") == std::string::npos && json.find("c.example") == std::string::npos);
+    const Json &l = sent.get("login");
+    CHECK(open1(l.get("password"), own) == d.password && l.get("passwordRevisionDate").str() == now);
+    CHECK(l.get("totp").isNull() && !sent.get("favorite").boolean(true));
+    CHECK(l.get("username").str() == old.get("login").get("username").str());
+    CHECK(l.get("fido2Credentials").write() == old.get("login").get("fido2Credentials").write());
+    CHECK(l.get("uris").size() == 2 && l.get("uris").at(0).get("match").integer(0) == 3);
+    CHECK(open1(l.get("uris").at(0).get("uri"), own) == d.uri);
+    CHECK(open1(l.get("uris").at(0).get("uriChecksum"), own) == checksum(d.uri));
+    CHECK(l.get("uris").at(1).write() == old.get("login").get("uris").at(1).write());
+    const Json &h = sent.get("passwordHistory");
+    CHECK(h.size() == 5 && open1(h.at(0).get("password"), own) == "old password" && h.at(0).get("lastUsedDate").str() == now);
+    CHECK(open1(h.at(1).get("password"), own) == "older 1" && open1(h.at(4).get("password"), own) == "older 4");
+    d.uri = "";
+    CHECK(v.request(d, now, &json) == "" && sent.parse(json) && sent.get("login").get("uris").size() == 1);
+
+    // Refused: no name, or another version than the one opened.
+    d.name = "";
+    CHECK(v.request(d, now, &json) != "");
+    d.name = "x";
+    d.revision = "2026-12-02T00:00:00Z";
+    CHECK(v.request(d, now, &json) != "");
+
+    // Not editable: no permission to see the password, a card, only the "data" format.
+    CHECK(!v.draft(*item(v, "3"), &d) && !v.draft(*item(v, "4"), &d) && !v.draft(*item(v, "7"), &d));
+    CHECK(v.draft(*item(v, "5"), &d) && d.type == ItemNote && d.notes == "secret note");
+    d.notes = "changed";
+    CHECK(v.request(d, now, &json) == "" && sent.parse(json));
+    CHECK(open1(sent.get("notes"), user) == "changed" && sent.get("secureNote").get("type").integer(-1) == 0 && sent.get("login").isNull());
+
+    // A new login.
+    Draft n;
+    n.name = "New";
+    n.password = "pw";
+    n.uri = "https://n.example";
+    CHECK(v.request(n, now, &json) == "" && sent.parse(json));
+    CHECK(open1(sent.get("name"), user) == "New" && open1(sent.get("login").get("password"), user) == "pw");
+    CHECK(sent.get("login").get("username").isNull() && sent.get("lastKnownRevisionDate").isNull() && sent.get("passwordHistory").isNull());
+    CHECK(sent.get("login").get("uris").size() == 1 && sent.get("type").integer(0) == 1 && sent.get("key").isNull());
+
+    CHECK(encrypt("", user) != "" && encrypt("same", user) != encrypt("same", user) && encrypt("x", SymKey()) == "");
+    // Vector from github.com/bitwarden/sdk-internal, bitwarden-vault, login.rs (test_valid_checksum).
+    CHECK(checksum("https://example.com") == "EAaArVRs5qV39C9S3zO0z9ynVoWeZkuNfeMpsVDQnOk=");
+    const std::string p = generatePassword(20, true);
+    CHECK(p.size() == 20 && p != generatePassword(20, true) && p.find_first_of("23456789") != std::string::npos
+          && p.find_first_of("!@#$%^&*") != std::string::npos);
+    CHECK(generatePassword(14, false).find_first_of("!@#$%^&*") == std::string::npos && generatePassword(2, true) == "");
+}
+
 static void testPin()
 {
     SymKey key, out;
@@ -199,6 +299,7 @@ int main(int argc, char **argv)
     testVault(argc > 1 ? argv[1] : "tests/fixture.json");
     testApi();
     testPin();
+    testEdit(argc > 1 ? argv[1] : "tests/fixture.json");
     std::cout << (failures ? "FAILED\n" : "core tests ok\n");
     return failures ? 1 : 0;
 }

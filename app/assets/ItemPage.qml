@@ -8,6 +8,15 @@ Page {
     titleBar: TitleBar {
         title: _vault.itemTitle
     }
+    actions: [
+        ActionItem {
+            title: qsTr("Edit")
+            imageSource: "asset:///images/ic_edit.png"
+            ActionBar.placement: ActionBarPlacement.OnBar
+            enabled: _vault.canEdit && !_vault.busy && !_vault.sessionEnded
+            onTriggered: _vault.startEdit()
+        }
+    ]
     attachedObjects: [
         SystemToast {
             id: toast

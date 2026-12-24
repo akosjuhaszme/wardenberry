@@ -198,7 +198,7 @@ Page {
                 multiline: true
                 textStyle.base: SystemDefaults.TextStyles.SmallText
                 textStyle.color: Color.Gray
-                text: qsTr("An unofficial, read-only client for Bitwarden® vaults. It is not made or endorsed by Bitwarden, Inc. Your master password is only used on this phone and is never sent or saved.")
+                text: qsTr("An unofficial client for Bitwarden® vaults. It is not made or endorsed by Bitwarden, Inc. Your master password is only used on this phone and is never sent or saved.")
             }
             Button {
                 visible: !lockPage.signInMode
