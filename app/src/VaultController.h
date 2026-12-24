@@ -20,6 +20,7 @@
 //   account.json  server, e-mail address, password settings, wrapped account key (as the server sends it)
 //   vault.dat     the last download, encrypted with a key made from the account key
 //   session.dat   the refresh token, encrypted the same way
+//   pin.dat       only with a PIN set: the account key, encrypted with the PIN
 class VaultController : public QObject
 {
     Q_OBJECT
@@ -44,6 +45,8 @@ class VaultController : public QObject
     Q_PROPERTY(QVariantList fields READ fields NOTIFY fieldsChanged)
     Q_PROPERTY(bool itemNeedsPassword READ itemNeedsPassword NOTIFY fieldsChanged)
     Q_PROPERTY(int lockMinutes READ lockMinutes WRITE setLockMinutes NOTIFY lockMinutesChanged)
+    Q_PROPERTY(bool pinSet READ pinSet NOTIFY pinChanged)
+    Q_PROPERTY(QString pinStatus READ pinStatus NOTIFY pinChanged)
     Q_PROPERTY(bool inBackground READ inBackground NOTIFY inBackgroundChanged)
     Q_PROPERTY(QString logText READ logText NOTIFY logChanged)
 
@@ -68,6 +71,8 @@ public:
     bool itemNeedsPassword() const { return m_itemNeedsPassword; }
     int lockMinutes() const { return m_lockMinutes; }
     void setLockMinutes(int minutes);
+    bool pinSet() const { return m_pinSet; }
+    QString pinStatus() const { return m_pinStatus; }
     bool inBackground() const { return m_backgroundSince != 0; }
     QString logText() const { return m_log.join("\n"); }
 
@@ -76,6 +81,11 @@ public:
     Q_INVOKABLE void emailCode(); // ask for the two-step code by e-mail
     Q_INVOKABLE void cancelSignIn();
     Q_INVOKABLE void unlock(const QString &password);
+    // The master password works too; after a few wrong PINs it is the only way in.
+    Q_INVOKABLE void unlockWithPin(const QString &pin);
+    // While unlocked. True if it started; the result shows in pinStatus.
+    Q_INVOKABLE bool setPin(const QString &pin, const QString &again);
+    Q_INVOKABLE void removePin();
     Q_INVOKABLE void lock();
     Q_INVOKABLE void sync();
     // Removes the account, the saved vault and the session from the phone.
@@ -101,6 +111,7 @@ Q_SIGNALS:
     void itemsChanged();
     void fieldsChanged();
     void lockMinutesChanged();
+    void pinChanged();
     void inBackgroundChanged();
     void logChanged();
     void signedIn();
@@ -125,7 +136,7 @@ private:
         std::string master, hash;
         void wipe() { bw::wipe(&master); bw::wipe(&hash); }
     };
-    enum JobKind { JobSignIn, JobCode, JobEmailCode, JobUnlock, JobSync, JobConfirm };
+    enum JobKind { JobSignIn, JobCode, JobEmailCode, JobUnlock, JobPinUnlock, JobSetPin, JobSync, JobConfirm };
     struct Job {
         JobKind kind;
         int session; // compared with m_session: results from before a lock are thrown away
@@ -137,18 +148,20 @@ private:
         // results
         std::string error, note;
         bw::LoginResult login;
-        bool emailSent, rejected, wrongPassword, saveFailed;
+        bool emailSent, rejected, wrongPassword, pinUnusable, saveFailed;
+        std::string pinFile;
         bw::SymKey userKey;
         bw::Vault *vault;
         std::string refresh;
         int milliseconds;
         Job() : kind(JobSync), session(0), provider(-1), deviceCode(false), emailSent(false), rejected(false),
-                wrongPassword(false), saveFailed(false), vault(0), milliseconds(0) {}
+                wrongPassword(false), pinUnusable(false), saveFailed(false), vault(0), milliseconds(0) {}
         ~Job();
     };
     static void run(Job *job);
     static void finishLogin(Job *job);
     static bool deriveKeys(Job *job);
+    static void openSaved(Job *job);
     static void download(Job *job, const std::string &access);
 
     Job *newJob(JobKind kind);
@@ -160,6 +173,8 @@ private:
     void setStatus(const QString &text, bool error);
     void setSessionEnded(bool ended);
     void log(const QString &line);
+    void setPinState(bool set, const QString &status);
+    void forgetPin(const QString &status);
     void takeVault(Job *job);
     void rebuildItems();
     void rebuildFields();
@@ -192,6 +207,8 @@ private:
     qint64 m_codeStep;
 
     int m_lockMinutes;
+    bool m_pinSet;
+    QString m_pinStatus;
     qint64 m_backgroundSince;
     QTimer m_timer;
     QTimer m_clipboardTimer;

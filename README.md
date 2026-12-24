@@ -4,14 +4,14 @@ An unofficial, read-only client for Bitwarden® vaults on the BlackBerry Passpor
 
 WardenBerry is not made, endorsed or supported by Bitwarden, Inc. Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries.
 
-Status: **0.1.0 alpha**
+Status: **0.2.0 alpha**
 
 - Sign in to bitwarden.com, bitwarden.eu or your own server (`https://` with a valid certificate). Two-step login with an authenticator app or an e-mail code, and the code for new devices.
 - Search by name, user name, web address or folder; filter favorites and logins.
 - Open an item to see its fields. Tap a line to copy it; the clipboard is cleared again after a minute. Passwords stay hidden until you press *Show*.
 - One-time codes (TOTP) for logins that have a key saved.
 - Logins, cards, identities, notes and SSH keys, including the ones an organization shares with you.
-- Works offline: the last download opens with your master password.
+- Works offline: the last download opens with your master password, or with a PIN if you set one in Settings.
 
 **It cannot change your vault.** The app has no code to add, edit or delete anything on the server.
 
@@ -22,6 +22,7 @@ Not supported: security keys, Duo, single sign-on, passkeys, attachments, Send, 
 - The master password is used on the phone only. The server gets a hash of it, as with every Bitwarden app. It is never saved or logged.
 - The downloaded vault stays encrypted the way the server sent it, and the whole file is encrypted once more (AES-256-GCM) with a key made from your account key. The session token is stored the same way. Your e-mail address, the server name and your (encrypted) account key are readable in the app's folder by someone with root.
 - While unlocked, the account key and the list are in memory. The app locks itself 5 minutes after you minimise it (adjustable), and whenever you close it.
+- The optional PIN (6 characters or more) keeps a second copy of the account key on the phone, encrypted with the PIN. After 5 wrong tries the app deletes that copy and asks for the master password. This limit does not stop someone who copies the files off the phone and guesses there, so a short PIN is weaker than a good master password.
 - The log contains no passwords, keys, item names or addresses.
 - The strength of all this is the strength of your master password: someone who copies the files off the phone can try to guess it.
 

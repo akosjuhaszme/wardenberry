@@ -35,7 +35,7 @@ target_compile_options(argon2_bundled PRIVATE -O3)
 target_compile_options(mbedtls_bundled PRIVATE -O2)
 
 qt4_wrap_cpp(MOC_SOURCES src/VaultController.h)
-add_executable(wardenberry src/main.cpp src/VaultController.cpp src/BwApi.cpp src/BwCrypto.cpp src/BwVault.cpp
+add_executable(wardenberry src/main.cpp src/VaultController.cpp src/BwApi.cpp src/BwCrypto.cpp src/BwPin.cpp src/BwVault.cpp
     src/Json.cpp src/PinVault.cpp src/TlsHttp.cpp src/Totp.cpp ${MOC_SOURCES})
 target_include_directories(wardenberry PRIVATE src)
 target_link_libraries(wardenberry PRIVATE mbedtls_bundled argon2_bundled

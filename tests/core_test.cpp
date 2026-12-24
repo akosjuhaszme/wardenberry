@@ -2,6 +2,7 @@
 // Host tests for the plain C++ core: JSON, key derivation, decryption, vault reading, sign-in answers.
 #include "BwApi.h"
 #include "BwCrypto.h"
+#include "BwPin.h"
 #include "BwVault.h"
 #include "Json.h"
 
@@ -174,12 +175,30 @@ static void testApi()
     CHECK(r.state == LoginFailed && r.error == "The server answered with error 502.");
 }
 
+static void testPin()
+{
+    SymKey key, out;
+    key.enc = std::string(32, 'e');
+    key.mac = std::string(31, 'm') + '\0';
+    std::string file;
+    CHECK(pinSeal("123456", 1000, key, &file));
+    CHECK(file.find(std::string(8, 'e')) == std::string::npos);
+    CHECK(pinOpen(file, "123457", &out) == PinWrong && !out.valid());
+    CHECK(pinOpen(file, "123456", &out) == PinOk && out.enc == key.enc && out.mac == key.mac);
+    std::string damaged = file;
+    damaged[damaged.size() - 1] ^= 1;
+    CHECK(pinOpen(damaged, "123456", &out) == PinUnusable);
+    CHECK(pinOpen(file.substr(0, 50), "123456", &out) == PinUnusable && pinOpen("", "123456", &out) == PinUnusable);
+    CHECK(!pinSeal("123456", 1000, SymKey(), &file));
+}
+
 int main(int argc, char **argv)
 {
     testJson();
     testKeys();
     testVault(argc > 1 ? argv[1] : "tests/fixture.json");
     testApi();
+    testPin();
     std::cout << (failures ? "FAILED\n" : "core tests ok\n");
     return failures ? 1 : 0;
 }
