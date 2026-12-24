@@ -1,2 +1,42 @@
-# wardenberry
-Unofficial read-only client for Bitwarden vaults on BlackBerry 10
+# WardenBerry
+
+An unofficial, read-only client for Bitwarden® vaults on the BlackBerry Passport and other BlackBerry 10 phones. A native Cascades app.
+
+WardenBerry is not made, endorsed or supported by Bitwarden, Inc. Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries.
+
+Status: **0.1.0 alpha**
+
+- Sign in to bitwarden.com, bitwarden.eu or your own server (`https://` with a valid certificate). Two-step login with an authenticator app or an e-mail code, and the code for new devices.
+- Search by name, user name, web address or folder; filter favorites and logins.
+- Open an item to see its fields. Tap a line to copy it; the clipboard is cleared again after a minute. Passwords stay hidden until you press *Show*.
+- One-time codes (TOTP) for logins that have a key saved.
+- Logins, cards, identities, notes and SSH keys, including the ones an organization shares with you.
+- Works offline: the last download opens with your master password.
+
+**It cannot change your vault.** The app has no code to add, edit or delete anything on the server.
+
+Not supported: security keys, Duo, single sign-on, passkeys, attachments, Send, Steam codes, and accounts on Bitwarden's newer "V2" encryption (the server refuses the sign-in with a message). Items in a format the app does not know are counted under the search box, not silently dropped.
+
+## Your data
+
+- The master password is used on the phone only. The server gets a hash of it, as with every Bitwarden app. It is never saved or logged.
+- The downloaded vault stays encrypted the way the server sent it, and the whole file is encrypted once more (AES-256-GCM) with a key made from your account key. The session token is stored the same way. Your e-mail address, the server name and your (encrypted) account key are readable in the app's folder by someone with root.
+- While unlocked, the account key and the list are in memory. The app locks itself 5 minutes after you minimise it (adjustable), and whenever you close it.
+- The log contains no passwords, keys, item names or addresses.
+- The strength of all this is the strength of your master password: someone who copies the files off the phone can try to guess it.
+
+The app identifies itself to the server as a command-line client called "WardenBerry (BlackBerry 10)"; that is what you will see in your list of devices.
+
+Requires a rooted phone with developer mode to install the unsigned `.bar` (see the other Berry apps for how).
+
+## Build
+
+CI builds the unsigned dev `.bar` with the community BB10 toolchain (`.github/workflows/ci.yml`, artifact `wardenberry-dev-bar`).
+
+Host tests: `bash tests/run.sh`. They check the key derivation (PBKDF2 and Argon2id) against test vectors from Bitwarden's open-source SDK, and the decryption against a made-up vault encrypted with Node.js.
+
+## Licence
+
+MIT. Uses [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) (Apache-2.0) and the [Argon2 reference code](https://github.com/P-H-C/phc-winner-argon2) (CC0 / Apache-2.0). Contains no Bitwarden source code.
+
+Support: [ko-fi.com/akosjuhaszme](https://ko-fi.com/akosjuhaszme)

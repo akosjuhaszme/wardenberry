@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT
+import bb.cascades 1.4
+import bb.system 1.2
+
+NavigationPane {
+    id: nav
+    attachedObjects: [
+        ComponentDefinition {
+            id: itemPageDefinition
+            source: "asset:///ItemPage.qml"
+        },
+        ComponentDefinition {
+            id: aboutPageDefinition
+            source: "asset:///AboutPage.qml"
+        },
+        ComponentDefinition {
+            id: logPageDefinition
+            source: "asset:///LogPage.qml"
+        },
+        ComponentDefinition {
+            id: settingsPageDefinition
+            source: "asset:///SettingsPage.qml"
+        },
+        Sheet {
+            id: lockSheet
+            peekEnabled: false
+            content: LockPage {
+                id: lockPage
+                onCancelled: lockSheet.close()
+            }
+        },
+        QTimer {
+            id: searchTimer
+            singleShot: true
+            interval: 200
+            onTimeout: body.applyFilter()
+        }
+    ]
+    onPopTransitionEnded: {
+        if (page.showsItem) {
+            page.detach();
+            _vault.closeItem();
+        }
+        page.destroy();
+    }
+
+    Menu.definition: MenuDefinition {
+        helpAction: HelpActionItem {
+            title: qsTr("About")
+            onTriggered: nav.push(aboutPageDefinition.createObject())
+        }
+        settingsAction: SettingsActionItem {
+            onTriggered: nav.push(settingsPageDefinition.createObject())
+        }
+        actions: [
+            ActionItem {
+                title: qsTr("Lock now")
+                onTriggered: _vault.lock()
+            },
+            ActionItem {
+                title: qsTr("Log")
+                onTriggered: nav.push(logPageDefinition.createObject())
+            }
+        ]
+    }
+
+    Page {
+        id: listPage
+        titleBar: TitleBar {
+            title: "WardenBerry"
+        }
+        actions: [
+            ActionItem {
+                title: qsTr("Sync")
+                imageSource: "asset:///images/ic_refresh.png"
+                ActionBar.placement: ActionBarPlacement.OnBar
+                enabled: !_vault.busy && !_vault.sessionEnded
+                onTriggered: _vault.sync()
+            }
+        ]
+        Container {
+            id: body
+            function applyFilter() {
+                _vault.setFilter(search.text, kinds.selectedIndex);
+            }
+            function fill() {
+                model.clear();
+                var items = _vault.items;
+                for (var i = 0; i < items.length; ++i)
+                    model.append(items[i]);
+            }
+            Container {
+                topPadding: ui.du(1)
+                leftPadding: ui.du(1)
+                rightPadding: ui.du(1)
+                TextField {
+                    id: search
+                    hintText: qsTr("Search")
+                    clearButtonVisible: true
+                    input.flags: TextInputFlag.SpellCheckOff | TextInputFlag.PredictionOff | TextInputFlag.AutoCapitalizationOff | TextInputFlag.AutoCorrectionOff
+                    onTextChanging: searchTimer.start()
+                }
+                SegmentedControl {
+                    id: kinds
+                    Option {
+                        text: qsTr("All")
+                        selected: true
+                    }
+                    Option {
+                        text: qsTr("Favorites")
+                    }
+                    Option {
+                        text: qsTr("Logins")
+                    }
+                    Option {
+                        text: qsTr("Other")
+                    }
+                    onSelectedIndexChanged: body.applyFilter()
+                }
+                Label {
+                    text: _vault.summary
+                    textStyle.base: SystemDefaults.TextStyles.SmallText
+                    textStyle.color: Color.Gray
+                }
+                Label {
+                    visible: _vault.status != ""
+                    text: _vault.status
+                    multiline: true
+                    textStyle.base: SystemDefaults.TextStyles.SmallText
+                    textStyle.color: _vault.statusIsError ? Color.Red : Color.Gray
+                }
+                Button {
+                    visible: _vault.sessionEnded
+                    text: qsTr("Sign in again")
+                    horizontalAlignment: HorizontalAlignment.Fill
+                    onClicked: {
+                        lockPage.prepare(true);
+                        lockSheet.open();
+                    }
+                }
+            }
+            ListView {
+                id: list
+                // The minimised cover shows the screen; keep the vault off it.
+                visible: !_vault.inBackground
+                dataModel: ArrayDataModel {
+                    id: model
+                }
+                listItemComponents: [
+                    ListItemComponent {
+                        type: ""
+                        StandardListItem {
+                            title: ListItemData.title
+                            description: ListItemData.subtitle
+                            status: ListItemData.favorite ? "\u2605" : ""
+                        }
+                    }
+                ]
+                onTriggered: {
+                    if (_vault.openItem(model.data(indexPath).id))
+                        nav.push(itemPageDefinition.createObject());
+                }
+            }
+        }
+    }
+    function updateLock() {
+        if (_vault.state == "unlocked") {
+            if (lockSheet.opened)
+                lockSheet.close();
+        } else {
+            while (nav.count() > 1)
+                nav.pop();
+            search.text = "";
+            lockPage.prepare(false);
+            if (!lockSheet.opened)
+                lockSheet.open();
+        }
+    }
+    onCreationCompleted: {
+        _vault.itemsChanged.connect(body.fill);
+        _vault.stateChanged.connect(nav.updateLock);
+        body.fill();
+        nav.updateLock();
+    }
+}
