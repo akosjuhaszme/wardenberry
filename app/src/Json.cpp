@@ -7,8 +7,9 @@
 
 static const Json &nullJson()
 {
-    static const Json null;
-    return null;
+    // Never destroyed: the BB10 toolchain has no __dso_handle for a static destructor.
+    static const Json *const null = new Json;
+    return *null;
 }
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; }
