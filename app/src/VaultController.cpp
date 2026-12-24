@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "VaultController.h"
 
+#include "BwPin.h"
 #include "Json.h"
 #include "PinVault.h"
 #include "Totp.h"
@@ -28,6 +29,8 @@ static qint64 nowSeconds() { return qint64(time(0)); }
 static const char *const AccountFile = "/account.json";
 static const char *const VaultFile = "/vault.dat";
 static const char *const SessionFile = "/session.dat";
+static const char *const PinFile = "/pin.dat";
+static const int MaxPinFailures = 5; // then the PIN is removed and only the master password opens
 static const int PendingMinutes = 15; // how long a half-finished sign-in waits for its code
 
 static bool readFile(const std::string &path, std::string *out)
@@ -109,7 +112,7 @@ VaultController::Job::~Job()
 VaultController::VaultController(QObject *parent)
     : QObject(parent), m_state("setup"), m_step("password"), m_statusIsError(false), m_codeByEmail(false),
       m_canEmailCode(false), m_sessionEnded(false), m_pendingSince(0), m_vault(new bw::Vault), m_job(0), m_session(0),
-      m_kind(0), m_itemNeedsPassword(false), m_codeStep(0), m_lockMinutes(5), m_backgroundSince(0)
+      m_kind(0), m_itemNeedsPassword(false), m_codeStep(0), m_lockMinutes(5), m_pinSet(false), m_backgroundSince(0)
 {
     log(QString("%1 %2 started").arg(QCoreApplication::applicationName(), QCoreApplication::applicationVersion()));
     QSettings settings;
@@ -223,6 +226,9 @@ void VaultController::loadAccount()
     }
     m_account = a;
     m_state = "locked";
+    m_pinSet = QFile::exists(QDir::homePath() + PinFile);
+    if (m_pinSet && QSettings().value("pin/failures", 0).toInt() >= MaxPinFailures)
+        forgetPin(QString());
 }
 
 bool VaultController::saveAccount(const Account &a)
@@ -244,6 +250,15 @@ bool VaultController::deriveKeys(Job *job)
         return false;
     }
     return true;
+}
+
+// Without a readable copy the vault opens empty and the sync that follows fills it.
+void VaultController::openSaved(Job *job)
+{
+    job->vault = new bw::Vault;
+    std::string body;
+    if (!readSealed(job->folder + VaultFile, job->userKey, &body) || !job->vault->open(body, job->userKey).empty())
+        job->note = "no saved vault";
 }
 
 void VaultController::download(Job *job, const std::string &access)
@@ -320,13 +335,23 @@ void VaultController::run(Job *job)
             job->error = "Wrong master password.";
             break;
         }
-        job->vault = new bw::Vault;
-        std::string body;
-        // Without a readable copy the vault opens empty and the sync that follows fills it.
-        if (!readSealed(job->folder + VaultFile, job->userKey, &body) || !job->vault->open(body, job->userKey).empty())
-            job->note = "no saved vault";
+        openSaved(job);
         break;
     }
+    case JobPinUnlock: {
+        std::string file;
+        const bw::PinResult r = readFile(job->folder + PinFile, &file) ? bw::pinOpen(file, job->password, &job->userKey)
+                                                                     : bw::PinUnusable;
+        job->wrongPassword = r == bw::PinWrong;
+        job->pinUnusable = r == bw::PinUnusable;
+        if (r == bw::PinOk)
+            openSaved(job);
+        break;
+    }
+    case JobSetPin:
+        if (!bw::pinSeal(job->password, pinvault::calibrateIterations(1500, 100000, 3000000), job->userKey, &job->pinFile))
+            job->error = "The PIN could not be set.";
+        break;
     case JobSync: {
         std::string access;
         if (!readSealed(job->folder + SessionFile, job->userKey, &job->refresh) || job->refresh.empty()) {
@@ -446,6 +471,63 @@ void VaultController::unlock(const QString &password)
     start(job);
 }
 
+void VaultController::unlockWithPin(const QString &pin)
+{
+    if (busy() || m_state != "locked" || !m_pinSet || pin.isEmpty())
+        return;
+    // Counted before the try, so closing the app in the middle does not give a free guess.
+    QSettings settings;
+    settings.setValue("pin/failures", settings.value("pin/failures", 0).toInt() + 1);
+    settings.sync();
+    Job *job = newJob(JobPinUnlock);
+    job->password = toStd(pin);
+    setStatus(tr("Unlocking…"), false);
+    start(job);
+}
+
+bool VaultController::setPin(const QString &pin, const QString &again)
+{
+    if (busy() || m_state != "unlocked")
+        return false;
+    if (pin.length() < int(bw::PinMinLength)) {
+        setPinState(m_pinSet, tr("The PIN needs at least %1 characters.").arg(int(bw::PinMinLength)));
+        return false;
+    }
+    if (pin != again) {
+        setPinState(m_pinSet, tr("The two PINs are different."));
+        return false;
+    }
+    Job *job = newJob(JobSetPin);
+    job->password = toStd(pin);
+    job->userKey.enc = m_userKey.enc;
+    job->userKey.mac = m_userKey.mac;
+    setPinState(m_pinSet, tr("Setting the PIN…"));
+    start(job);
+    return true;
+}
+
+void VaultController::removePin()
+{
+    if (busy() || !m_pinSet)
+        return;
+    forgetPin(tr("The PIN is off."));
+    log("PIN turned off");
+}
+
+void VaultController::setPinState(bool set, const QString &status)
+{
+    m_pinSet = set;
+    m_pinStatus = status;
+    emit pinChanged();
+}
+
+void VaultController::forgetPin(const QString &status)
+{
+    QFile::remove(QDir::homePath() + PinFile);
+    QSettings().remove("pin/failures");
+    setPinState(false, status);
+}
+
 void VaultController::sync()
 {
     if (busy() || m_state != "unlocked")
@@ -497,6 +579,8 @@ void VaultController::onJobDone()
             QFile::remove(QDir::homePath() + SessionFile);
         }
         setStatus(QString(), false);
+        if (job->kind == JobSetPin)
+            setPinState(m_pinSet, QString()); // locked before it was ready: nothing changed
         delete job;
         return;
     }
@@ -507,6 +591,9 @@ void VaultController::onJobDone()
             const bool saved = saveAccount(job->pending.account) && !job->saveFailed;
             m_account = job->pending.account;
             m_pending.wipe();
+            // The PIN opens the old account key; after a key change on the server that is of no use.
+            if (m_userKey.enc != job->userKey.enc || m_userKey.mac != job->userKey.mac)
+                forgetPin(QString());
             takeVault(job);
             setStep("password", false, false);
             setSessionEnded(false);
@@ -537,20 +624,44 @@ void VaultController::onJobDone()
         if (job->emailSent)
             setStep("code", true, false);
         setStatus(error, !error.isEmpty());
-    } else if (job->kind == JobUnlock) {
+    } else if (job->kind == JobUnlock || job->kind == JobPinUnlock) {
         if (job->vault) {
+            QSettings().remove("pin/failures");
             takeVault(job);
             if (m_backgroundSince != 0)
                 m_backgroundSince = nowSeconds(); // finished while minimised: the lock timer starts now
-            log(QString("unlocked, %1 items, %2 not readable, %3 ms").arg(m_vault->items().size()).arg(m_vault->skipped()).arg(job->milliseconds));
+            log(QString(job->kind == JobPinUnlock ? "unlocked with PIN, %1 items, %2 not readable, %3 ms"
+                                                  : "unlocked, %1 items, %2 not readable, %3 ms").arg(m_vault->items().size()).arg(m_vault->skipped()).arg(job->milliseconds));
             setStatus(QString(), false);
             setState("unlocked");
             delete job;
             sync();
             return;
         }
-        log(job->wrongPassword ? QString("wrong master password") : "unlock failed: " + error);
-        setStatus(error, true);
+        if (job->kind == JobPinUnlock) {
+            const int left = MaxPinFailures - QSettings().value("pin/failures", 0).toInt();
+            log(job->pinUnusable ? "PIN file unusable, removed" : "wrong PIN");
+            if (job->pinUnusable || left <= 0) {
+                forgetPin(QString());
+                setStatus(job->pinUnusable ? tr("The PIN cannot be used any more. Enter your master password.")
+                                           : tr("Too many wrong PINs. Enter your master password; you can set a new PIN in Settings."), true);
+            } else {
+                setStatus(left == 1 ? tr("Wrong PIN. One try left, then your master password is needed.")
+                                    : tr("Wrong PIN. %1 tries left.").arg(left), true);
+            }
+        } else {
+            log(job->wrongPassword ? QString("wrong master password") : "unlock failed: " + error);
+            setStatus(error, true);
+        }
+    } else if (job->kind == JobSetPin) {
+        if (!job->error.empty() || !writeFile(toStd(QDir::homePath()) + PinFile, job->pinFile)) {
+            log("setting the PIN failed");
+            setPinState(m_pinSet, tr("The PIN could not be set."));
+        } else {
+            QSettings().remove("pin/failures");
+            log(QString("PIN set (%1 rounds), %2 ms").arg(pinvault::iterationsOf(job->pinFile.substr(0, pinvault::KeyFileSize))).arg(job->milliseconds));
+            setPinState(true, tr("The PIN is on."));
+        }
     } else if (job->kind == JobSync) {
         if (job->vault) {
             takeVault(job);
@@ -602,6 +713,7 @@ void VaultController::signOut()
     m_account = Account();
     m_query.clear();
     rebuildItems();
+    forgetPin(QString());
     setSessionEnded(false);
     setStep("password", false, false);
     setStatus(QString(), false);

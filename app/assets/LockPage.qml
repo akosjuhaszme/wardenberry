@@ -9,6 +9,8 @@ Page {
     // Sign in again although an account is saved, because the server ended the session.
     property bool again: false
     property bool signInMode: again || _vault.state == "setup"
+    property bool usePassword: false
+    property bool pinMode: !signInMode && _vault.pinSet && !usePassword
     property bool codeMode: signInMode && _vault.step != "password"
 
     titleBar: TitleBar {
@@ -42,7 +44,9 @@ Page {
 
     function prepare(signInAgain) {
         again = signInAgain;
+        usePassword = false;
         password.text = "";
+        pinField.text = "";
         codeField.text = "";
         if (signInAgain) {
             emailField.text = _vault.email;
@@ -64,6 +68,9 @@ Page {
         } else if (signInMode) {
             var server = serverBox.selectedIndex == 0 ? "bitwarden.com" : serverBox.selectedIndex == 1 ? "bitwarden.eu" : serverField.text;
             _vault.signIn(server, emailField.text, password.text);
+        } else if (pinMode) {
+            _vault.unlockWithPin(pinField.text);
+            pinField.text = "";
         } else {
             _vault.unlock(password.text);
         }
@@ -75,8 +82,10 @@ Page {
         cancelled();
     }
     function forgetPassword() {
-        if (_vault.state == "unlocked")
+        if (_vault.state == "unlocked") {
             password.text = "";
+            pinField.text = "";
+        }
     }
 
     ScrollView {
@@ -119,8 +128,16 @@ Page {
             }
             TextField {
                 id: password
-                visible: !lockPage.codeMode
+                visible: !lockPage.codeMode && !lockPage.pinMode
                 hintText: qsTr("Master password")
+                inputMode: TextFieldInputMode.Password
+                input.submitKey: SubmitKey.Submit
+                input.onSubmitted: lockPage.submit()
+            }
+            TextField {
+                id: pinField
+                visible: lockPage.pinMode
+                hintText: qsTr("PIN")
                 inputMode: TextFieldInputMode.Password
                 input.submitKey: SubmitKey.Submit
                 input.onSubmitted: lockPage.submit()
@@ -145,6 +162,16 @@ Page {
                 text: !lockPage.signInMode ? qsTr("Unlock") : lockPage.codeMode ? qsTr("Continue") : qsTr("Sign in")
                 enabled: !_vault.busy
                 onClicked: lockPage.submit()
+            }
+            Button {
+                visible: lockPage.pinMode
+                horizontalAlignment: HorizontalAlignment.Fill
+                text: qsTr("Use master password")
+                enabled: !_vault.busy
+                onClicked: {
+                    pinField.text = "";
+                    lockPage.usePassword = true;
+                }
             }
             Button {
                 visible: lockPage.codeMode && _vault.canEmailCode

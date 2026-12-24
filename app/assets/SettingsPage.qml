@@ -55,6 +55,52 @@ Page {
                 textStyle.base: SystemDefaults.TextStyles.SmallText
             }
             Header {
+                title: qsTr("PIN")
+            }
+            Label {
+                multiline: true
+                text: _vault.pinSet ? qsTr("A PIN opens the vault on this phone. After 5 wrong tries your master password is needed.")
+                    : qsTr("Open the vault on this phone with a PIN instead of your master password.")
+            }
+            TextField {
+                id: newPin
+                hintText: qsTr("New PIN, at least 6 characters")
+                inputMode: TextFieldInputMode.Password
+            }
+            TextField {
+                id: repeatPin
+                hintText: qsTr("New PIN again")
+                inputMode: TextFieldInputMode.Password
+            }
+            Button {
+                horizontalAlignment: HorizontalAlignment.Fill
+                text: _vault.pinSet ? qsTr("Change PIN") : qsTr("Set PIN")
+                enabled: !_vault.busy
+                onClicked: {
+                    if (_vault.setPin(newPin.text, repeatPin.text)) {
+                        newPin.text = "";
+                        repeatPin.text = "";
+                    }
+                }
+            }
+            Button {
+                visible: _vault.pinSet
+                horizontalAlignment: HorizontalAlignment.Fill
+                text: qsTr("Turn off PIN")
+                enabled: !_vault.busy
+                onClicked: _vault.removePin()
+            }
+            Label {
+                visible: _vault.pinStatus != ""
+                text: _vault.pinStatus
+                multiline: true
+            }
+            Label {
+                multiline: true
+                text: qsTr("A PIN is weaker than your master password: someone who copies this app's files off the phone can try PINs without the 5-try limit. Letters and more characters help. Items that ask for the master password still do.")
+                textStyle.base: SystemDefaults.TextStyles.SmallText
+            }
+            Header {
                 title: qsTr("Account")
             }
             Label {

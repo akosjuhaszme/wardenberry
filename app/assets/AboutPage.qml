@@ -40,7 +40,7 @@ Page {
                 textStyle.textAlign: TextAlign.Center
             }
             Label {
-                text: qsTr("This app cannot change your vault. Without your master password nobody can open the copy on this phone, not even you.")
+                text: qsTr("This app cannot change your vault. Without your master password (or your PIN, if you set one) nobody can open the copy on this phone, not even you.")
                 multiline: true
                 horizontalAlignment: HorizontalAlignment.Center
                 textStyle.textAlign: TextAlign.Center
