@@ -8,6 +8,9 @@ Page {
     titleBar: TitleBar {
         title: _vault.itemTitle
     }
+    shortcuts: [
+        Shortcut { key: "e"; onTriggered: if (_vault.canEdit && !_vault.busy && !_vault.sessionEnded) _vault.startEdit() }
+    ]
     actions: [
         ActionItem {
             title: qsTr("Edit")

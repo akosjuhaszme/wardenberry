@@ -2,7 +2,9 @@
 <qnx xmlns="http://www.qnx.com/schemas/application/1.0">
     <id>com.github.akosjuhaszme.wardenberry</id>
     <name>WardenBerry</name>
-    <versionNumber>0.3.0</versionNumber>
+    <versionNumber>0.4.0</versionNumber>
+    <!-- Without this the packager silently drops entryPoint and invoke-target. -->
+    <platformVersion>10.3.0</platformVersion>
     <buildId>1</buildId>
     <author>akosjuhaszme</author>
     <initialWindow>
@@ -11,8 +13,23 @@
     <!-- Used by CI (bb10-build with BB10_CONFIGURATION=Device-CMake). -->
     <configuration name="Device-CMake">
         <platformArchitecture>armle-v7</platformArchitecture>
-        <asset path="build/cmake/arm/o.le-v7-g/wardenberry" entry="true" type="Qnx/Elf">wardenberry</asset>
+        <asset entryPointId="WardenBerryUi" path="build/cmake/arm/o.le-v7-g/wardenberry" entry="true" type="Qnx/Elf">wardenberry</asset>
     </configuration>
+    <entryPoint id="WardenBerryUi">
+        <name>WardenBerry</name>
+    </entryPoint>
+    <!-- The phone's Share menu: a web page's address, to find its login.
+         VaultController::onInvoked() takes it. -->
+    <invoke-target id="com.github.akosjuhaszme.wardenberry">
+        <invoke-target-type>application</invoke-target-type>
+        <invoke-target-name>WardenBerry</invoke-target-name>
+        <entry-point-id>WardenBerryUi</entry-point-id>
+        <filter>
+            <action>bb.action.SHARE</action>
+            <mime-type>text/plain</mime-type>
+            <property var="uris" value="data://local"/>
+        </filter>
+    </invoke-target>
     <icon>
         <image>assets/icon.png</image>
     </icon>

@@ -4,7 +4,7 @@ An unofficial client for Bitwarden® vaults on the BlackBerry Passport and other
 
 WardenBerry is not made, endorsed or supported by Bitwarden, Inc. Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries.
 
-Status: **0.3.0 alpha**
+Status: **0.4.0 alpha**
 
 - Sign in to bitwarden.com, bitwarden.eu or your own server (`https://` with a valid certificate). Two-step login with an authenticator app or an e-mail code, and the code for new devices.
 - Search by name, user name, web address or folder; filter favorites and logins.
@@ -12,6 +12,8 @@ Status: **0.3.0 alpha**
 - One-time codes (TOTP) for logins that have a key saved.
 - Logins, cards, identities, notes and SSH keys, including the ones an organization shares with you.
 - Add logins and notes, and edit existing ones: name, user name, password (with a generator), first web address, one-time code key, notes and favorite. Saving needs a connection.
+- **From the browser:** on a sign-in page, choose *Share > WardenBerry*. After you unlock, the list shows the logins of that site.
+- **Keys:** S search, T top, B bottom, C new login, R sync, L lock; E edits the open item.
 - Works offline: the last download opens with your master password, or with a PIN if you set one in Settings.
 
 **What it can change.** Only logins and notes, one at a time, when you press *Save*. The app has no code to delete anything.

@@ -103,6 +103,8 @@ public:
     Q_INVOKABLE void setFilter(const QString &query, int kind);
     Q_INVOKABLE bool openItem(const QString &id);
     Q_INVOKABLE void closeItem();
+    // The site of a web page shared from another app, once ("" if there is none).
+    Q_INVOKABLE QString takeSite();
     Q_INVOKABLE void confirmPassword(const QString &password);
     Q_INVOKABLE void toggleField(int index);
     // Cleared from the clipboard after a minute if it is still there.
@@ -131,6 +133,7 @@ Q_SIGNALS:
     void inBackgroundChanged();
     void logChanged();
     void signedIn();
+    void siteShared();
 
 private Q_SLOTS:
     void onJobDone();
@@ -138,6 +141,7 @@ private Q_SLOTS:
     void onBackground();
     void onForeground();
     void clearClipboard();
+    void onInvoked(const bb::system::InvokeRequest &request);
 
 private:
     struct Account {
@@ -216,6 +220,7 @@ private:
 
     QString m_query;
     int m_kind;
+    QString m_site; // shared from another app, waits for the vault to open
     QVariantList m_items;
     QString m_summary;
 

@@ -94,6 +94,10 @@ std::string lowerText(const std::string &utf8);
 // True if every word of the query is in the item's search text.
 bool matches(const Item &item, const std::string &query);
 
+// What to search for when a web page is shared with the app: the site's name without
+// subdomains ("https://accounts.shop.co.uk/x" gives "shop.co.uk"), or "" if there is no address.
+std::string siteOf(const std::string &sharedText);
+
 } // namespace bw
 
 #endif
