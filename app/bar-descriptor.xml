@@ -5,7 +5,8 @@
     <versionNumber>0.4.0</versionNumber>
     <!-- Without this the packager silently drops entryPoint and invoke-target. -->
     <platformVersion>10.3.0</platformVersion>
-    <buildId>1</buildId>
+    <buildId>2</buildId>
+    <description>Opens your Bitwarden vault: search, copy passwords and one-time codes, add and edit logins and notes. Works offline. Alpha version. Requires a rooted phone with Development Mode. Unofficial: not made, endorsed or supported by Bitwarden, Inc.</description>
     <author>akosjuhaszme</author>
     <initialWindow>
         <systemChrome>none</systemChrome>
