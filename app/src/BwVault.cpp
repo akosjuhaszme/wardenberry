@@ -36,6 +36,41 @@ bool matches(const Item &item, const std::string &query)
     return true;
 }
 
+std::string siteOf(const std::string &sharedText)
+{
+    const std::string text = lowerText(sharedText);
+    size_t pos = text.find("https://");
+    if (pos == std::string::npos)
+        pos = text.find("http://");
+    if (pos == std::string::npos)
+        return std::string();
+    pos = text.find("//", pos) + 2;
+    std::string host = text.substr(pos, text.find_first_of("/?# \t\r\n\"'<>\\", pos) - pos);
+    const size_t at = host.rfind('@');
+    if (at != std::string::npos)
+        host.erase(0, at + 1);
+    if (!host.empty() && host[0] == '[')
+        return host.substr(0, host.find(']') + 1); // an IPv6 address
+    host = host.substr(0, host.find(':'));
+    while (!host.empty() && host[host.size() - 1] == '.')
+        host.erase(host.size() - 1);
+    if (host.find_first_not_of("0123456789.") == std::string::npos)
+        return host; // an IPv4 address
+    std::vector<size_t> dots;
+    for (size_t i = 0; i < host.size(); ++i)
+        if (host[i] == '.')
+            dots.push_back(i);
+    if (dots.size() < 2)
+        return host;
+    size_t keep = 2; // labels
+    const size_t last = dots[dots.size() - 1], before = dots[dots.size() - 2];
+    const std::string second = host.substr(before + 1, last - before - 1);
+    if (host.size() - last - 1 == 2
+        && (second == "co" || second == "com" || second == "org" || second == "net" || second == "gov" || second == "edu" || second == "ac"))
+        keep = 3; // co.uk, com.au, ...
+    return dots.size() < keep ? host : host.substr(dots[dots.size() - keep] + 1);
+}
+
 void Vault::clear()
 {
     m_json.clear();

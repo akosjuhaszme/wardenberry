@@ -121,6 +121,11 @@ static void testVault(const char *path)
     CHECK(first && first->favorite && first->folder == "Bank" && first->subtitle == "akos");
     CHECK(first && matches(*first, "\xC3\xA1RUH\xC3\x81Z shop.example") && matches(*first, "bank") && matches(*first, " "));
     CHECK(first && !matches(*first, "akos nothere"));
+    CHECK(siteOf("Sign in\nhttps://Accounts.Example.com/login?u=a.b") == "example.com");
+    CHECK(siteOf("http://www.shop.co.uk") == "shop.co.uk" && siteOf("https://shop.co.uk/") == "shop.co.uk");
+    CHECK(siteOf("https://user:x@pay.bank.hu:8443/a") == "bank.hu" && siteOf("https://example.com.") == "example.com");
+    CHECK(siteOf("https://192.168.1.20:8443/") == "192.168.1.20" && siteOf("https://[::1]:80/") == "[::1]");
+    CHECK(siteOf("http://localhost/x") == "localhost" && siteOf("no address here").empty() && siteOf("https://").empty());
     CHECK(value(v, "1", "Password") == "p\xC5\x91ss w\xC3\xB6rd");
     CHECK(value(v, "1", "Notes") == "line 1\nline \"2\"");
     CHECK(value(v, "1", "Hidden") == "v2" && value(v, "1", "Flag") == "Yes" && value(v, "1", "Linked") == "(none)");

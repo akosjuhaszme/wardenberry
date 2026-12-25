@@ -124,6 +124,9 @@ VaultController::VaultController(QObject *parent)
     }
     m_device.caFile = toStd(QDir::currentPath() + "/app/native/assets/cacert.pem");
     loadAccount();
+    // The request that started the app arrives here too, once the event loop runs.
+    connect(&m_invoke, SIGNAL(invoked(const bb::system::InvokeRequest &)),
+            this, SLOT(onInvoked(const bb::system::InvokeRequest &)));
     connect(&m_watcher, SIGNAL(finished()), this, SLOT(onJobDone()));
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(onTick()));
     m_timer.start(1000);
@@ -801,6 +804,26 @@ void VaultController::setFilter(const QString &query, int kind)
     m_query = query;
     m_kind = kind;
     rebuildItems();
+}
+
+void VaultController::onInvoked(const bb::system::InvokeRequest &request)
+{
+    if (request.action() != "bb.action.SHARE")
+        return;
+    const QByteArray data = request.data();
+    m_site = toQ(bw::siteOf(std::string(data.constData(), size_t(data.size()))));
+    log(m_site.isEmpty() ? "share menu: no web address in it" : "share menu: web address received");
+    if (m_site.isEmpty())
+        setStatus(tr("There was no web address in what the other app shared."), true);
+    else
+        emit siteShared();
+}
+
+QString VaultController::takeSite()
+{
+    const QString site = m_site;
+    m_site.clear();
+    return site;
 }
 
 void VaultController::rebuildItems()

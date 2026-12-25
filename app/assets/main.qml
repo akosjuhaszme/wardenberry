@@ -76,6 +76,16 @@ NavigationPane {
         titleBar: TitleBar {
             title: "WardenBerry"
         }
+        // The letters of the phone's own apps. They do not fire while a text field has focus.
+        shortcuts: [
+            Shortcut { key: "s"; onTriggered: search.requestFocus() },
+            Shortcut { key: "t"; onTriggered: list.scrollToPosition(ScrollPosition.Beginning, ScrollAnimation.Smooth) },
+            Shortcut { key: "b"; onTriggered: list.scrollToPosition(ScrollPosition.End, ScrollAnimation.Smooth) },
+            // C: new login, R: sync, L: lock.
+            Shortcut { key: "c"; onTriggered: if (_vault.state == "unlocked" && !_vault.busy && !_vault.sessionEnded) _vault.startNew(true) },
+            Shortcut { key: "r"; onTriggered: if (_vault.state == "unlocked" && !_vault.busy && !_vault.sessionEnded) _vault.sync() },
+            Shortcut { key: "l"; onTriggered: if (_vault.state == "unlocked") _vault.lock() }
+        ]
         actions: [
             ActionItem {
                 title: qsTr("Sync")
@@ -192,10 +202,24 @@ NavigationPane {
             editPage.forget();
         }
     }
+    // A web page was shared with the app: list its logins, after unlocking.
+    function showSite() {
+        if (_vault.state != "unlocked" || _vault.editing)
+            return;
+        var site = _vault.takeSite();
+        if (site == "")
+            return;
+        while (nav.count() > 1)
+            nav.pop();
+        kinds.selectedIndex = 0;
+        search.text = site;
+        body.applyFilter();
+    }
     function updateLock() {
         if (_vault.state == "unlocked") {
             if (lockSheet.opened)
                 lockSheet.close();
+            nav.showSite();
         } else {
             while (nav.count() > 1)
                 nav.pop();
@@ -209,6 +233,7 @@ NavigationPane {
         _vault.itemsChanged.connect(body.fill);
         _vault.editingChanged.connect(nav.updateEditor);
         _vault.stateChanged.connect(nav.updateLock);
+        _vault.siteShared.connect(nav.showSite);
         body.fill();
         nav.updateLock();
     }
