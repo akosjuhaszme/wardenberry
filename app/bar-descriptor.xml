@@ -2,10 +2,10 @@
 <qnx xmlns="http://www.qnx.com/schemas/application/1.0">
     <id>com.github.akosjuhaszme.wardenberry</id>
     <name>WardenBerry</name>
-    <versionNumber>0.4.0</versionNumber>
+    <versionNumber>0.4.1</versionNumber>
     <!-- Without this the packager silently drops entryPoint and invoke-target. -->
     <platformVersion>10.3.0</platformVersion>
-    <buildId>2</buildId>
+    <buildId>1</buildId>
     <description>Opens your Bitwarden vault: search, copy passwords and one-time codes, add and edit logins and notes. Works offline. Alpha version. Requires a rooted phone with Development Mode. Unofficial: not made, endorsed or supported by Bitwarden, Inc.</description>
     <author>akosjuhaszme</author>
     <initialWindow>
@@ -29,6 +29,12 @@
             <action>bb.action.SHARE</action>
             <mime-type>text/plain</mime-type>
             <property var="uris" value="data://local"/>
+        </filter>
+        <!-- The browser shares the page as a uri, not as text. -->
+        <filter>
+            <action>bb.action.SHARE</action>
+            <mime-type>*</mime-type>
+            <property var="uris" value="http://,https://"/>
         </filter>
     </invoke-target>
     <icon>

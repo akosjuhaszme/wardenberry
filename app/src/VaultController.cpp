@@ -810,8 +810,11 @@ void VaultController::onInvoked(const bb::system::InvokeRequest &request)
 {
     if (request.action() != "bb.action.SHARE")
         return;
-    const QByteArray data = request.data();
-    m_site = toQ(bw::siteOf(std::string(data.constData(), size_t(data.size()))));
+    // The browser sends the page's address as the uri, other apps send a text.
+    const QByteArray data = request.data(), uri = request.uri().toEncoded();
+    m_site = toQ(bw::siteOf(std::string(uri.constData(), size_t(uri.size()))));
+    if (m_site.isEmpty())
+        m_site = toQ(bw::siteOf(std::string(data.constData(), size_t(data.size()))));
     log(m_site.isEmpty() ? "share menu: no web address in it" : "share menu: web address received");
     if (m_site.isEmpty())
         setStatus(tr("There was no web address in what the other app shared."), true);
