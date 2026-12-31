@@ -14,10 +14,6 @@ NavigationPane {
             source: "asset:///AboutPage.qml"
         },
         ComponentDefinition {
-            id: logPageDefinition
-            source: "asset:///LogPage.qml"
-        },
-        ComponentDefinition {
             id: settingsPageDefinition
             source: "asset:///SettingsPage.qml"
         },
@@ -57,16 +53,17 @@ NavigationPane {
             onTriggered: nav.push(aboutPageDefinition.createObject())
         }
         settingsAction: SettingsActionItem {
-            onTriggered: nav.push(settingsPageDefinition.createObject())
+            onTriggered: {
+                var settings = settingsPageDefinition.createObject();
+                settings.navPane = nav;
+                nav.push(settings);
+            }
         }
         actions: [
             ActionItem {
                 title: qsTr("Lock now")
+                imageSource: "asset:///images/ic_lock.png"
                 onTriggered: _vault.lock()
-            },
-            ActionItem {
-                title: qsTr("Log")
-                onTriggered: nav.push(logPageDefinition.createObject())
             }
         ]
     }
@@ -97,13 +94,14 @@ NavigationPane {
             ActionItem {
                 title: qsTr("New login")
                 imageSource: "asset:///images/ic_add.png"
-                ActionBar.placement: ActionBarPlacement.OnBar
+                ActionBar.placement: ActionBarPlacement.Signature
                 enabled: !_vault.busy && !_vault.sessionEnded
                 onTriggered: _vault.startNew(true)
             },
             ActionItem {
                 title: qsTr("New note")
-                imageSource: "asset:///images/ic_add.png"
+                imageSource: "asset:///images/ic_note.png"
+                ActionBar.placement: ActionBarPlacement.InOverflow
                 enabled: !_vault.busy && !_vault.sessionEnded
                 onTriggered: _vault.startNew(false)
             }

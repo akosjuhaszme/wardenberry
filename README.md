@@ -4,7 +4,7 @@ An unofficial client for Bitwarden® vaults on the BlackBerry Passport and other
 
 WardenBerry is not made, endorsed or supported by Bitwarden, Inc. Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries.
 
-Status: **0.4.2 alpha**
+Status: **0.4.3 alpha**
 
 - Sign in to bitwarden.com, bitwarden.eu or your own server (`https://` with a valid certificate). Two-step login with an authenticator app or an e-mail code, and the code for new devices.
 - Search by name, user name, web address or folder; filter favorites and logins.
