@@ -34,9 +34,9 @@ target_include_directories(argon2_bundled PUBLIC "${ARGON2_DIR}/include")
 target_compile_options(argon2_bundled PRIVATE -O3)
 target_compile_options(mbedtls_bundled PRIVATE -O2)
 
-qt4_wrap_cpp(MOC_SOURCES src/VaultController.h)
-add_executable(wardenberry src/main.cpp src/VaultController.cpp src/BwApi.cpp src/BwCrypto.cpp src/BwPin.cpp src/BwVault.cpp
+qt4_wrap_cpp(MOC_SOURCES src/VaultController.h src/Feedback.h)
+add_executable(wardenberry src/main.cpp src/VaultController.cpp src/Feedback.cpp src/LogScrub.cpp src/BwApi.cpp src/BwCrypto.cpp src/BwPin.cpp src/BwVault.cpp
     src/Json.cpp src/PinVault.cpp src/TlsHttp.cpp src/Totp.cpp ${MOC_SOURCES})
 target_include_directories(wardenberry PRIVATE src)
 target_link_libraries(wardenberry PRIVATE mbedtls_bundled argon2_bundled
-    bbcascades bbsystem bb QtDeclarative QtScript QtSvg QtSql QtXmlPatterns QtGui QtNetwork socket QtCore)
+    bbcascades bbdevice bbplatform bbsystem bb QtDeclarative QtScript QtSvg QtSql QtXmlPatterns QtGui QtNetwork socket QtCore)
