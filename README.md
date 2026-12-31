@@ -6,6 +6,11 @@ WardenBerry is not made, endorsed or supported by Bitwarden, Inc. Bitwarden is a
 
 Status: **0.4.4 alpha**
 
+<p>
+  <img src="docs/screenshots/wardenberry-1-list.png" width="360" alt="Vault list with search and filters, names covered">
+  <img src="docs/screenshots/wardenberry-2-other.png" width="360" alt="Other items, names covered">
+</p>
+
 - Sign in to bitwarden.com, bitwarden.eu or your own server (`https://` with a valid certificate). Two-step login with an authenticator app or an e-mail code, and the code for new devices.
 - Search by name, user name, web address or folder; filter favorites and logins.
 - Open an item to see its fields. Tap a line to copy it; the clipboard is cleared again after a minute. Passwords stay hidden until you press *Show*.
