@@ -3,10 +3,16 @@ import bb.cascades 1.4
 import bb.system 1.2
 
 Page {
+    id: settingsPage
+    property variant navPane // set by main.qml
     titleBar: TitleBar {
         title: qsTr("Settings")
     }
     attachedObjects: [
+        ComponentDefinition {
+            id: logPageDefinition
+            source: "asset:///LogPage.qml"
+        },
         SystemDialog {
             id: signOutDialog
             title: qsTr("Sign out?")
@@ -112,6 +118,15 @@ Page {
                 text: qsTr("Sign out")
                 enabled: !_vault.busy
                 onClicked: signOutDialog.show()
+            }
+            Header {
+                topMargin: ui.du(3)
+                title: qsTr("Problem report")
+            }
+            Button {
+                text: qsTr("Open the log")
+                horizontalAlignment: HorizontalAlignment.Fill
+                onClicked: settingsPage.navPane.push(logPageDefinition.createObject())
             }
         }
     }
