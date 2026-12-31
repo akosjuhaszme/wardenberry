@@ -3,10 +3,15 @@ import bb.cascades 1.4
 
 Page {
     id: aboutPage
+    property variant navPane // set by main.qml
     titleBar: TitleBar {
         title: qsTr("About")
     }
     attachedObjects: [
+        ComponentDefinition {
+            id: feedbackPageDefinition
+            source: "asset:///FeedbackPage.qml"
+        },
         Invocation {
             id: kofiInvoke
             query: InvokeQuery {
@@ -45,6 +50,11 @@ Page {
                 horizontalAlignment: HorizontalAlignment.Center
                 textStyle.textAlign: TextAlign.Center
                 textStyle.fontWeight: FontWeight.Bold
+            }
+            Button {
+                text: qsTr("Send feedback")
+                horizontalAlignment: HorizontalAlignment.Center
+                onClicked: aboutPage.navPane.push(feedbackPageDefinition.createObject())
             }
             Button {
                 text: qsTr("Source code on GitHub")

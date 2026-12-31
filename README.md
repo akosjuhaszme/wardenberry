@@ -4,7 +4,7 @@ An unofficial client for Bitwarden® vaults on the BlackBerry Passport and other
 
 WardenBerry is not made, endorsed or supported by Bitwarden, Inc. Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries.
 
-Status: **0.4.4 alpha**
+Status: **0.5.0 alpha**
 
 <p>
   <img src="docs/screenshots/wardenberry-1-list.png" width="360" alt="Vault list with search and filters, names covered">
@@ -54,3 +54,7 @@ Host tests: `bash tests/run.sh`. They check the key derivation (PBKDF2 and Argon
 MIT. Uses [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) (Apache-2.0) and the [Argon2 reference code](https://github.com/P-H-C/phc-winner-argon2) (CC0 / Apache-2.0). Contains no Bitwarden source code.
 
 Support: [ko-fi.com/akosjuhaszme](https://ko-fi.com/akosjuhaszme)
+
+## Feedback
+
+Swipe down from the top > *About* > *Send feedback* opens the phone's mail composer with the app and phone version filled in. The app's log goes in only if you tick it, with names and links hidden, and nothing is sent until you press Send. You can also use the [form on GitHub](https://github.com/akosjuhaszme/wardenberry/issues/new/choose).

@@ -16,3 +16,7 @@ objs=$(for c in $sources; do echo "build/tests/$(basename "$c" .c).o"; done)
 c++ -std=c++11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover -Iapp/src -I$M/include -I$A/include \
     tests/core_test.cpp app/src/{Json,BwCrypto,BwPin,BwVault,BwApi,PinVault,TlsHttp}.cpp $objs -lpthread -o build/tests/core_test
 build/tests/core_test tests/fixture.json
+
+# What a feedback e-mail hides from the log
+g++ -std=c++11 -Wall -Wextra -Werror -Wno-format-extra-args tests/test_logscrub.cpp app/src/LogScrub.cpp -o "build/tests/logscrub"
+"build/tests/logscrub"

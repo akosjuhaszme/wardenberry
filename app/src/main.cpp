@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "TlsHttp.h"
+#include "Feedback.h"
 #include "VaultController.h"
 
 #include <QTextCodec>
@@ -24,8 +25,10 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     tlsHttpGlobalInit();
     qmlRegisterType<QTimer>("bb.cascades", 1, 0, "QTimer");
     VaultController vault;
+    Feedback feedback("akosjuhaszme+bb@gmail.com", "https://github.com/akosjuhaszme/wardenberry/issues/new/choose");
     QmlDocument *qml = QmlDocument::create("asset:///main.qml").parent(&app);
     qml->setContextProperty("_vault", &vault);
+    qml->setContextProperty("_feedback", &feedback);
     AbstractPane *root = qml->createRootObject<AbstractPane>();
     Application::instance()->setScene(root);
     return Application::exec();
