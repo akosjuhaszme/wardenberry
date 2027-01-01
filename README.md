@@ -4,7 +4,7 @@ An unofficial client for Bitwarden® vaults on the BlackBerry Passport and other
 
 WardenBerry is not made, endorsed or supported by Bitwarden, Inc. Bitwarden is a trademark or registered trademark of Bitwarden, Inc. in the United States and/or other countries.
 
-Status: **0.5.0 alpha**
+Status: **0.6.0 alpha**
 
 <p>
   <img src="docs/screenshots/wardenberry-1-list.png" width="360" alt="Vault list with search and filters, names covered">
@@ -57,4 +57,4 @@ Support: [ko-fi.com/akosjuhaszme](https://ko-fi.com/akosjuhaszme)
 
 ## Feedback
 
-Swipe down from the top > *About* > *Send feedback* opens the phone's mail composer with the app and phone version filled in. The app's log goes in only if you tick it, with names and links hidden, and nothing is sent until you press Send. You can also use the [form on GitHub](https://github.com/akosjuhaszme/wardenberry/issues/new/choose).
+Swipe down from the top > *About* > *Bug report / feedback* is a short form that opens the phone's mail composer with your text and the app and phone version filled in. The app's log goes in only if you tick it, with names and links hidden, and nothing is sent until you press Send. You can also use the [form on GitHub](https://github.com/akosjuhaszme/wardenberry/issues/new/choose).
